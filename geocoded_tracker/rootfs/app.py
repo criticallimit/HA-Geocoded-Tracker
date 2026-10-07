@@ -8,11 +8,13 @@ import logging
 import math
 import os
 import re
+import threading
 import time
 import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
@@ -28,6 +30,13 @@ EARTH_RADIUS_METERS = 6_371_000.0
 NOMINATIM_MIN_INTERVAL = 1.1
 
 LOG = logging.getLogger("geocoded_tracker")
+
+STATUS_LOCK = threading.Lock()
+STATUS: dict[str, Any] = {
+    "trackers": {},
+    "last_scan": None,
+    "error": None,
+}
 
 
 class AppError(Exception):
@@ -426,6 +435,214 @@ def update_dynamic_attributes(
     return result
 
 
+
+def update_ingress_status(
+    source: dict[str, Any],
+    target_id: str,
+    sensor_state: str,
+    sensor_attributes: dict[str, Any],
+    per_tracker: dict[str, Any],
+) -> None:
+    """Update the data shown on the Ingress overview."""
+    source_attrs = source.get("attributes") or {}
+    source_id = str(source.get("entity_id") or "")
+    zones = sensor_attributes.get("Zones")
+    zone_text = ", ".join(str(item) for item in zones) if isinstance(zones, list) else ""
+
+    item = {
+        "source_entity_id": source_id,
+        "source_name": str(source_attrs.get("friendly_name") or source_id),
+        "target_entity_id": target_id,
+        "target_name": str(sensor_attributes.get("friendly_name") or target_id),
+        "sensor_state": sensor_state,
+        "latitude": source_attrs.get("latitude"),
+        "longitude": source_attrs.get("longitude"),
+        "gps_accuracy": source_attrs.get("gps_accuracy"),
+        "zone": zone_text or "—",
+        "name": sensor_attributes.get("Name") or "N/A",
+        "thoroughfare": sensor_attributes.get("Thoroughfare") or "N/A",
+        "house_number": sensor_attributes.get("Sub Thoroughfare") or "N/A",
+        "locality": sensor_attributes.get("Locality") or "N/A",
+        "postal_code": sensor_attributes.get("Postal Code") or "N/A",
+        "last_geocoded": per_tracker.get("last_geocoded_at") or "—",
+    }
+
+    with STATUS_LOCK:
+        STATUS["trackers"][source_id] = item
+        STATUS["last_scan"] = time.strftime("%Y-%m-%d %H:%M:%S")
+        STATUS["error"] = None
+
+
+def set_ingress_error(message: str) -> None:
+    """Expose the last main-loop error on the Ingress page."""
+    with STATUS_LOCK:
+        STATUS["error"] = message
+        STATUS["last_scan"] = time.strftime("%Y-%m-%d %H:%M:%S")
+
+
+def status_snapshot() -> dict[str, Any]:
+    """Return a JSON-safe copy of the current Ingress status."""
+    with STATUS_LOCK:
+        return json.loads(json.dumps(STATUS, ensure_ascii=False))
+
+
+INGRESS_HTML = """<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HA Geocoded Tracker</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #111315;
+  --panel: #1c1f22;
+  --line: #34383d;
+  --text: #e8eaed;
+  --muted: #a8adb4;
+  --accent: #03a9f4;
+  --ok: #66bb6a;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background: var(--bg);
+  color: var(--text);
+}
+main { max-width: 1180px; margin: 0 auto; padding: 22px; }
+header { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; margin-bottom:20px; }
+h1 { font-size: 25px; margin: 0 0 5px; font-weight: 600; }
+.subtitle { color: var(--muted); font-size: 14px; }
+.status { color: var(--muted); font-size: 13px; text-align:right; }
+.grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(360px,1fr)); gap:16px; }
+.card { background:var(--panel); border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+.card-head { padding:16px 18px; border-bottom:1px solid var(--line); }
+.card-head h2 { margin:0 0 4px; font-size:18px; font-weight:600; }
+.entity { color:var(--muted); font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:12px; word-break:break-all; }
+.rows { padding:8px 18px 14px; }
+.row { display:grid; grid-template-columns:135px 1fr; gap:12px; padding:8px 0; border-bottom:1px solid rgba(255,255,255,.055); }
+.row:last-child { border-bottom:0; }
+.label { color:var(--muted); font-size:13px; }
+.value { font-size:14px; word-break:break-word; }
+.sensor { color:var(--accent); }
+.badge { display:inline-block; padding:3px 8px; border-radius:999px; background:rgba(102,187,106,.14); color:var(--ok); font-size:12px; }
+.empty, .error { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:20px; color:var(--muted); }
+.error { border-color:#8b3a3a; color:#ef9a9a; margin-bottom:16px; }
+@media (max-width:600px) {
+  main { padding:14px; }
+  header { display:block; }
+  .status { text-align:left; margin-top:8px; }
+  .grid { grid-template-columns:1fr; }
+  .row { grid-template-columns:115px 1fr; }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div>
+    <h1>HA Geocoded Tracker</h1>
+    <div class="subtitle">Gefundene iCloud-Tracker und die daraus erzeugten Geocoded-Location-Sensoren</div>
+  </div>
+  <div class="status" id="status">Lade …</div>
+</header>
+<div id="error"></div>
+<div class="grid" id="grid"></div>
+</main>
+<script>
+const esc = (v) => String(v ?? "—");
+function row(label, value, cls="") {
+  return '<div class="row"><div class="label">'+label+'</div><div class="value '+cls+'">'+esc(value)+'</div></div>';
+}
+function render(data) {
+  const status = document.getElementById("status");
+  const trackers = Object.values(data.trackers || {});
+  status.textContent = trackers.length + " Tracker · Letzte Prüfung: " + (data.last_scan || "—");
+  document.getElementById("error").innerHTML = data.error ? '<div class="error">'+esc(data.error)+'</div>' : "";
+  const grid = document.getElementById("grid");
+  if (!trackers.length) {
+    grid.innerHTML = '<div class="empty">Noch keine passenden iCloud-GPS-Tracker gefunden.</div>';
+    return;
+  }
+  grid.innerHTML = trackers.map(t => {
+    const coords = esc(t.latitude) + ", " + esc(t.longitude);
+    const accuracy = t.gps_accuracy == null ? "—" : esc(t.gps_accuracy) + " m";
+    return '<section class="card">'+
+      '<div class="card-head"><h2>'+esc(t.source_name)+'</h2><div class="entity">'+esc(t.source_entity_id)+'</div></div>'+
+      '<div class="rows">'+
+      row("Erzeugter Sensor", t.target_entity_id, "sensor")+
+      row("Sensorzustand", '<span class="badge">'+esc(t.sensor_state)+'</span>')+
+      row("Adresse", t.name)+
+      row("Straße", t.thoroughfare)+
+      row("Hausnummer", t.house_number)+
+      row("PLZ / Ort", esc(t.postal_code)+" "+esc(t.locality))+
+      row("Zone", t.zone)+
+      row("Koordinaten", coords)+
+      row("GPS-Genauigkeit", accuracy)+
+      row("Letztes Geocoding", t.last_geocoded)+
+      '</div></section>';
+  }).join("");
+}
+async function refresh() {
+  try {
+    const r = await fetch("api/status", {cache:"no-store"});
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    render(await r.json());
+  } catch (e) {
+    document.getElementById("error").innerHTML = '<div class="error">Status konnte nicht geladen werden: '+esc(e)+'</div>';
+  }
+}
+refresh();
+setInterval(refresh, 5000);
+</script>
+</body>
+</html>
+"""
+
+
+class IngressHandler(BaseHTTPRequestHandler):
+    """Serve the lightweight Ingress UI."""
+
+    def do_GET(self) -> None:
+        """Serve UI or status JSON."""
+        path = urllib.parse.urlparse(self.path).path.rstrip("/")
+        if path.endswith("/api/status") or path == "/api/status":
+            body = json.dumps(status_snapshot(), ensure_ascii=False).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+
+        body = INGRESS_HTML.encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, format: str, *args: Any) -> None:
+        """Silence normal HTTP access logging."""
+        LOG.debug("Ingress: " + format, *args)
+
+
+def start_ingress_server() -> ThreadingHTTPServer:
+    """Start the Ingress HTTP server in a daemon thread."""
+    server = ThreadingHTTPServer(("0.0.0.0", 8099), IngressHandler)
+    thread = threading.Thread(
+        target=server.serve_forever,
+        name="ingress-http",
+        daemon=True,
+    )
+    thread.start()
+    LOG.info("Ingress web interface listening on port 8099")
+    return server
+
+
 def main() -> None:
     """Run the app."""
     options = load_options()
@@ -437,6 +654,7 @@ def main() -> None:
 
     cache = load_cache()
     tracker_cache_root = cache.setdefault("trackers", {})
+    start_ingress_server()
 
     LOG.info(
         "Starting HA Geocoded Tracker (minimum movement %.0f m, scan interval %d s)",
@@ -524,6 +742,7 @@ def main() -> None:
                         per_tracker["last_geocoded_latitude"] = latitude
                         per_tracker["last_geocoded_longitude"] = longitude
                         per_tracker["geocoded"] = geocoded
+                        per_tracker["last_geocoded_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
                         per_tracker["sensor_state"] = sensor_state
                         per_tracker["attributes"] = sensor_attributes
                         LOG.info(
@@ -548,12 +767,26 @@ def main() -> None:
                 except AppError as err:
                     LOG.error("Failed to publish %s: %s", target_id, err)
 
+                update_ingress_status(
+                    source,
+                    target_id,
+                    sensor_state,
+                    sensor_attributes,
+                    per_tracker,
+                )
+
+            with STATUS_LOCK:
+                STATUS["last_scan"] = time.strftime("%Y-%m-%d %H:%M:%S")
+                STATUS["error"] = None
+
             save_cache(cache)
 
         except AppError as err:
             LOG.error("%s", err)
-        except Exception:
+            set_ingress_error(str(err))
+        except Exception as err:
             LOG.exception("Unexpected error")
+            set_ingress_error(f"Unexpected error: {err}")
 
         time.sleep(scan_interval)
 
