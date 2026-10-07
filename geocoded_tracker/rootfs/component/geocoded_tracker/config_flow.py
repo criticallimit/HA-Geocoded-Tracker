@@ -28,7 +28,7 @@ class GeocodedTrackerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 step_id="user",
             )
 
-        return self.async_create_entry(title="HA Geocoded Tracker", data={})
+        return self.async_create_entry(title="Geocoded Tracker", data={})
 
     async def async_step_hassio(
         self, discovery_info: HassioServiceInfo
@@ -41,7 +41,7 @@ class GeocodedTrackerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             return self.async_abort(reason="single_instance_allowed")
 
         return self.async_create_entry(
-            title="HA Geocoded Tracker",
+            title="Geocoded Tracker",
             data={
                 "discovered_by": "hassio",
                 "app_slug": discovery_info.slug,
