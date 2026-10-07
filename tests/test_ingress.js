@@ -23,6 +23,13 @@ const context = vm.createContext({
   window: { history: {}, top: {} },
 });
 vm.runInContext(script, context);
+assert.equal(context.localTime("2026-10-07T11:10:24.118634+00:00", "Europe/Berlin"), "07.10.2026, 13:10:24");
+assert.equal(context.localTime("2026-01-07T11:10:24Z", "Europe/Berlin"), "07.01.2026, 12:10:24");
+assert.equal(context.localTime("2026-10-07T23:10:24Z", "Europe/Berlin"), "08.10.2026, 01:10:24");
+assert.equal(context.localTime("2026-10-07T11:10:24Z", "Pacific/Honolulu"), "07.10.2026, 01:10:24");
+assert.equal(context.localTime("bad date", "Europe/Berlin"), "—");
+assert.equal(context.localTime("2026-10-07T11:10:24Z", null), "—");
+assert.equal(context.localTime("2026-10-07T11:10:24Z", "Invalid/Zone"), "—");
 const data = {options: {extra_trackers: []}, available_extra_trackers: []};
 assert.doesNotMatch(source, /id="companionStatus"/);
 context.render({...data, restart_required: true, loaded_companion_version: null});

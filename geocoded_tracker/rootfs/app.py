@@ -13,6 +13,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from math import isfinite
 from pathlib import Path
@@ -33,6 +34,7 @@ STATUS: dict[str, Any] = {
     "trackers": {},
     "available_extra_trackers": [],
     "last_scan": None,
+    "time_zone": None,
     "error": None,
     "companion_status": "unknown",
     "companion_version": None,
@@ -505,7 +507,7 @@ def update_ingress_status(
 
     with STATUS_LOCK:
         STATUS["trackers"][source_id] = item
-        STATUS["last_scan"] = time.strftime("%Y-%m-%d %H:%M:%S")
+        STATUS["last_scan"] = datetime.now(UTC).isoformat()
         STATUS["error"] = None
 
 
@@ -513,7 +515,7 @@ def set_ingress_error(message: str) -> None:
     """Expose the last main-loop error on the Ingress page."""
     with STATUS_LOCK:
         STATUS["error"] = message
-        STATUS["last_scan"] = time.strftime("%Y-%m-%d %H:%M:%S")
+        STATUS["last_scan"] = datetime.now(UTC).isoformat()
 
 
 def status_snapshot() -> dict[str, Any]:
@@ -691,6 +693,21 @@ const esc = (v) => String(v ?? "—")
   .replaceAll(">", "&gt;")
   .replaceAll('"', "&quot;")
   .replaceAll("'", "&#039;");
+function localTime(value, timeZone) {
+  if (!value || value === "—" || !timeZone) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  try {
+    const parts = new Intl.DateTimeFormat("de-DE", {
+      timeZone, day: "2-digit", month: "2-digit", year: "numeric",
+      hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"
+    }).formatToParts(date);
+    const p = Object.fromEntries(parts.map(part => [part.type, part.value]));
+    return `${p.day}.${p.month}.${p.year}, ${p.hour}:${p.minute}:${p.second}`;
+  } catch {
+    return "—";
+  }
+}
 function row(label, value, cls="") {
   return '<div class="row"><div class="label">'+esc(label)+'</div><div class="value '+esc(cls)+'">'+esc(value)+'</div></div>';
 }
@@ -724,7 +741,7 @@ function render(data) {
     }
     settingsSignature = signature;
   }
-  status.textContent = trackers.length + " Tracker · Letzte Prüfung: " + (data.last_scan || "—");
+  status.textContent = trackers.length + " Tracker · Letzte Prüfung: " + localTime(data.last_scan, data.time_zone);
   document.getElementById("error").innerHTML = data.error ? '<div class="error">'+esc(data.error)+'</div>' : "";
   document.getElementById("setupNotice").hidden =
     !(data.restart_required && !data.loaded_companion_version);
@@ -749,7 +766,7 @@ function render(data) {
       row("Zone", t.zone)+
       row("Koordinaten", coords)+
       row("GPS-Genauigkeit", accuracy)+
-      row("Letzte erfolgreiche Adressabfrage", t.last_geocoded)+
+      row("Letzte erfolgreiche Adressabfrage", localTime(t.last_geocoded, data.time_zone))+
       (t.geocoding_error && t.geocoding_error !== "—" ? row("Hinweis", "Die Adresse wird automatisch erneut abgefragt.") : "")+
       '</div></section>';
   }).join("");
@@ -915,7 +932,10 @@ def main() -> None:
 
             # Application startup does not imply Core has finished starting.
             # A stored discovery message is replayed by Core on its next start.
-            if get_ha_config().get("state") != "RUNNING":
+            ha_config = get_ha_config()
+            with STATUS_LOCK:
+                STATUS["time_zone"] = ha_config.get("time_zone")
+            if ha_config.get("state") != "RUNNING":
                 LOG.info("Waiting for Home Assistant Core to finish starting")
                 time.sleep(TRACKER_SCAN_INTERVAL_SECONDS)
                 continue
@@ -977,14 +997,14 @@ def main() -> None:
                 )
 
             with STATUS_LOCK:
-                STATUS["last_scan"] = time.strftime("%Y-%m-%d %H:%M:%S")
+                STATUS["last_scan"] = datetime.now(UTC).isoformat()
                 STATUS["error"] = None
 
         except AppError as err:
             if is_transient_core_error(err):
                 LOG.info("Home Assistant Core is temporarily unavailable: %s", err)
                 with STATUS_LOCK:
-                    STATUS["last_scan"] = time.strftime("%Y-%m-%d %H:%M:%S")
+                    STATUS["last_scan"] = datetime.now(UTC).isoformat()
                     STATUS["error"] = None
             else:
                 LOG.error("%s", err)
