@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.9
+
+- Replaced the "all GPS trackers" switch with a selectable list of additional GPS trackers.
+- iCloud trackers continue to be detected and processed automatically.
+- Only explicitly selected non-iCloud GPS trackers are additionally processed.
+- Selected trackers remain stored in the app options.
+
 ## 0.1.7
 
 - Fixed the Ingress "Zurück zur App" button for the current Home Assistant app route.
