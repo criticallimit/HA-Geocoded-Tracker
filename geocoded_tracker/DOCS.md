@@ -4,7 +4,7 @@ HA Geocoded Tracker creates Companion-style **Geocoded Location** sensors from e
 
 The app also provides an **Ingress overview** in Home Assistant. It lists each detected iCloud tracker next to the generated sensor and shows its current state, address, zone, coordinates, GPS accuracy and the time of the last successful reverse-geocoding request.
 
-The app is designed primarily for iCloud-based trackers. It automatically detects trackers that expose latitude/longitude together with the iCloud-style position attributes and creates a geocoded sensor for each one.
+The app is designed primarily for iCloud-based trackers. It automatically detects trackers that expose latitude/longitude together with the iCloud-style position attributes and creates a geocoded sensor for each one. Other GPS device trackers can be added individually from the Ingress settings page.
 
 ## How it works
 
@@ -56,14 +56,16 @@ It also uses `mdi:map` and a friendly name ending in `Geocoded Location`.
 
 ## Configuration
 
-### `include_all_gps_trackers`
+### Additional trackers
 
-By default the app uses an iCloud-specific attribute signature. Enable this option to process every `device_tracker` that currently exposes latitude and longitude.
+iCloud-style GPS trackers are detected automatically. The Ingress settings page also lists other `device_tracker` entities that currently provide latitude and longitude.
 
-Default:
+You can select individual additional trackers there. Only the selected non-iCloud trackers are processed; the app no longer has an "all GPS trackers" mode.
+
+The selection is stored in the app option:
 
 ```yaml
-include_all_gps_trackers: false
+extra_trackers: []
 ```
 
 ### `log_level`
