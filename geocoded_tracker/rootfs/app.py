@@ -166,112 +166,62 @@ def save_app_options(options: dict[str, Any]) -> None:
     )
 
 
-def get_companion_entries() -> list[dict[str, Any]]:
-    """Return Home Assistant config entries for the companion integration."""
-    data = request_json(
-        f"{CORE_API}/config/config_entries/entry?domain=geocoded_tracker",
-        headers=core_headers(),
-    )
-    if not isinstance(data, list):
-        return []
-    return [item for item in data if isinstance(item, dict)]
+def supervisor_data(payload: Any) -> Any:
+    """Unwrap the Supervisor API response format when present."""
+    if isinstance(payload, dict) and "data" in payload:
+        return payload.get("data")
+    return payload
 
 
-def reload_companion_entry(entry_id: str) -> None:
-    """Ask Home Assistant to reload an existing companion config entry."""
-    request_json(
-        f"{CORE_API}/config/config_entries/entry/{urllib.parse.quote(entry_id)}/reload",
-        method="POST",
-        headers=core_headers(),
-        payload={},
-    )
-
-
-def ensure_companion_integration() -> bool:
-    """Ensure the companion integration has a real Home Assistant config entry."""
+def ensure_supervisor_discovery() -> bool:
+    """Publish the companion integration through official Supervisor discovery."""
     try:
-        entries = get_companion_entries()
-    except AppError as err:
-        LOG.info(
-            "Companion integration cannot be inspected yet; Home Assistant Core "
-            "may still need a restart: %s",
-            err,
+        app_info = get_app_info()
+        app_slug = str(app_info.get("slug") or "")
+        response = request_json(
+            f"{SUPERVISOR_API}/discovery",
+            headers=core_headers(),
         )
-        with STATUS_LOCK:
-            STATUS["companion_status"] = "restart_required"
-        return False
+        data = supervisor_data(response)
 
-    if entries:
-        entry = entries[0]
-        entry_id = str(entry.get("entry_id") or "")
-        state = str(entry.get("state") or "").lower()
+        discoveries: list[dict[str, Any]] = []
+        if isinstance(data, dict):
+            raw = data.get("discovery", [])
+            if isinstance(raw, list):
+                discoveries = [item for item in raw if isinstance(item, dict)]
+        elif isinstance(data, list):
+            discoveries = [item for item in data if isinstance(item, dict)]
 
-        if entry_id and state not in {"loaded"}:
-            try:
-                reload_companion_entry(entry_id)
-                LOG.info("Requested reload of companion config entry %s", entry_id)
-            except AppError as err:
-                LOG.warning("Could not reload companion config entry %s: %s", entry_id, err)
+        for item in discoveries:
+            if (
+                str(item.get("service") or "") == "geocoded_tracker"
+                and (not app_slug or str(item.get("addon") or "") == app_slug)
+            ):
                 with STATUS_LOCK:
-                    STATUS["companion_status"] = "error"
-                return False
+                    STATUS["companion_status"] = "discovered"
+                return True
 
-        with STATUS_LOCK:
-            STATUS["companion_status"] = "active"
-        return True
-
-    try:
-        result = request_json(
-            f"{CORE_API}/config/config_entries/flow",
+        request_json(
+            f"{SUPERVISOR_API}/discovery",
             method="POST",
             headers=core_headers(),
-            payload={"handler": "geocoded_tracker"},
+            payload={
+                "service": "geocoded_tracker",
+                "config": {
+                    "source": "HA Geocoded Tracker App",
+                },
+            },
         )
-
-        if isinstance(result, dict) and str(result.get("type") or "") == "form":
-            flow_id = str(result.get("flow_id") or "")
-            if not flow_id:
-                raise AppError("Companion config flow returned no flow_id")
-            result = request_json(
-                f"{CORE_API}/config/config_entries/flow/{urllib.parse.quote(flow_id)}",
-                method="POST",
-                headers=core_headers(),
-                payload={},
-            )
-
-        if not isinstance(result, dict):
-            raise AppError("Companion config flow returned an invalid response")
-
-        result_type = str(result.get("type") or "")
-        reason = str(result.get("reason") or "")
-        if result_type not in {"create_entry", "abort"}:
-            raise AppError(
-                f"Companion config flow did not finish (type={result_type or 'unknown'})"
-            )
-        if result_type == "abort" and reason not in {"single_instance_allowed"}:
-            raise AppError(f"Companion config flow aborted: {reason or 'unknown reason'}")
-
-        entries = get_companion_entries()
-        if not entries:
-            raise AppError(
-                "Companion config flow completed but no geocoded_tracker config entry exists"
-            )
-
-        entry_id = str(entries[0].get("entry_id") or "")
-        state = str(entries[0].get("state") or "").lower()
-        if entry_id and state not in {"loaded"}:
-            reload_companion_entry(entry_id)
+        LOG.info("Published geocoded_tracker through Supervisor discovery")
+        with STATUS_LOCK:
+            STATUS["companion_status"] = "discovered"
+        return True
 
     except AppError as err:
-        LOG.warning("Companion integration setup is incomplete: %s", err)
+        LOG.warning("Could not publish Supervisor discovery: %s", err)
         with STATUS_LOCK:
             STATUS["companion_status"] = "error"
         return False
-
-    LOG.info("Companion integration config entry is present")
-    with STATUS_LOCK:
-        STATUS["companion_status"] = "active"
-    return True
 
 
 def dismiss_legacy_restart_notification() -> None:
@@ -816,7 +766,7 @@ def main() -> None:
         TRACKER_SCAN_INTERVAL_SECONDS,
     )
 
-    companion_checked = False
+    discovery_published = False
     while True:
         try:
             options = load_options()
@@ -835,8 +785,8 @@ def main() -> None:
 
             required_companion_version = pending_companion_version()
 
-            if not companion_checked:
-                companion_checked = ensure_companion_integration()
+            if not discovery_published:
+                discovery_published = ensure_supervisor_discovery()
 
             states = get_states()
             set_state(
