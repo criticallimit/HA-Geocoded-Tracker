@@ -120,6 +120,12 @@ async def async_setup_entry(
             manager.async_tracker_changed,
         ).async_remove
     )
+    entry.async_on_unload(
+        hass.bus.async_listen(
+            er.EVENT_ENTITY_REGISTRY_UPDATED,
+            manager.async_registry_changed,
+        )
+    )
     hass.data[DOMAIN][entry.entry_id]["manager"] = manager
 
 
@@ -159,11 +165,24 @@ class TrackerEntityManager:
                         entity._schedule_update(current)
             selected = _selected_trackers(self.hass)
 
+            registry = er.async_get(self.hass)
             for source_id in list(self._entities):
-                if source_id in selected:
+                source_state = self.hass.states.get(source_id)
+                if source_id in selected and source_state is not None:
                     continue
+
                 entity = self._entities.pop(source_id)
+                generated_entity_id = entity.entity_id
                 await entity.async_remove()
+
+                # When the iCloud source really disappears, remove the generated
+                # registry entry as well so no stale unavailable entity remains.
+                if (
+                    source_id not in selected
+                    and generated_entity_id
+                    and registry.async_get(generated_entity_id) is not None
+                ):
+                    registry.async_remove(generated_entity_id)
 
             new_entities: list[GeocodedTrackerSensor] = []
             for source_id in sorted(selected):
@@ -217,8 +236,26 @@ class TrackerEntityManager:
 
     @callback
     def async_tracker_changed(self, event: Event) -> None:
+        """Reconcile when trackers appear or disappear.
+
+        Position updates for already-managed trackers are handled by the sensor
+        itself and do not need a full membership reconciliation.
+        """
         source_id = str(event.data.get("entity_id") or "")
-        if source_id in self._entities:
+        new_state = event.data.get("new_state")
+        if source_id in self._entities and new_state is not None:
+            return
+        self._schedule_reconcile()
+
+    @callback
+    def async_registry_changed(self, event: Event) -> None:
+        """Reconcile iCloud membership when device_tracker registry entries change."""
+        entity_id = str(event.data.get("entity_id") or "")
+        old_entity_id = str(event.data.get("old_entity_id") or "")
+        if not (
+            entity_id.startswith("device_tracker.")
+            or old_entity_id.startswith("device_tracker.")
+        ):
             return
         self._schedule_reconcile()
 
