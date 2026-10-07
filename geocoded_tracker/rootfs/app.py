@@ -24,7 +24,7 @@ CORE_API = "http://supervisor/core/api"
 SUPERVISOR_API = "http://supervisor"
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/reverse"
 USER_AGENT = (
-    "HA-Geocoded-Tracker/0.1.13 "
+    "HA-Geocoded-Tracker/0.1.14 "
     "(https://github.com/criticallimit/HA-Geocoded-Tracker)"
 )
 EARTH_RADIUS_METERS = 6_371_000.0
@@ -391,14 +391,8 @@ def target_entity_id(
         used_ids.add(cached)
         return cached
 
-    attrs = source.get("attributes") or {}
-    friendly_name = str(attrs.get("friendly_name") or "")
     source_object = str(source.get("entity_id", "device_tracker.tracker")).split(".", 1)[-1]
-    base = slugify(friendly_name) if friendly_name else slugify(source_object)
-    candidate = f"sensor.{base}_geocoded_location"
-
-    if candidate in used_ids:
-        candidate = f"sensor.{slugify(source_object)}_geocoded_location"
+    candidate = f"sensor.{slugify(source_object)}_geocoded_location"
 
     suffix = 2
     original = candidate
