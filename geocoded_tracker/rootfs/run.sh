@@ -22,8 +22,11 @@ required = (
     "const.py",
     "geocoder.py",
     "manifest.json",
+    "repairs.py",
     "sensor.py",
     "strings.json",
+    "translations/de.json",
+    "translations/en.json",
 )
 
 for name in required:
@@ -46,6 +49,26 @@ if manifest.get("domain") != "geocoded_tracker":
     raise SystemExit("Invalid companion manifest domain")
 if not manifest.get("version"):
     raise SystemExit("Companion manifest has no version")
+
+const_tree = ast.parse((root / "const.py").read_text(encoding="utf-8"))
+runtime_version = None
+for node in const_tree.body:
+    if (
+        isinstance(node, ast.Assign)
+        and len(node.targets) == 1
+        and isinstance(node.targets[0], ast.Name)
+        and node.targets[0].id == "VERSION"
+        and isinstance(node.value, ast.Constant)
+        and isinstance(node.value.value, str)
+    ):
+        runtime_version = node.value.value
+        break
+
+if runtime_version != manifest["version"]:
+    raise SystemExit(
+        f"Companion version mismatch: manifest={manifest['version']} "
+        f"runtime={runtime_version}"
+    )
 PY
 
 BUNDLED_VERSION="$(python3 -c 'import json; print(json.load(open("/component/geocoded_tracker/manifest.json", encoding="utf-8"))["version"])')"
