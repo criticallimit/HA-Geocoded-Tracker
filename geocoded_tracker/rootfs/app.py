@@ -166,41 +166,109 @@ def save_app_options(options: dict[str, Any]) -> None:
     )
 
 
+def get_companion_entries() -> list[dict[str, Any]]:
+    """Return Home Assistant config entries for the companion integration."""
+    data = request_json(
+        f"{CORE_API}/config/config_entries/entry?domain=geocoded_tracker",
+        headers=core_headers(),
+    )
+    if not isinstance(data, list):
+        return []
+    return [item for item in data if isinstance(item, dict)]
+
+
+def reload_companion_entry(entry_id: str) -> None:
+    """Ask Home Assistant to reload an existing companion config entry."""
+    request_json(
+        f"{CORE_API}/config/config_entries/entry/{urllib.parse.quote(entry_id)}/reload",
+        method="POST",
+        headers=core_headers(),
+        payload={},
+    )
+
+
 def ensure_companion_integration() -> bool:
-    """Try to create the companion config entry after Home Assistant loaded it."""
+    """Ensure the companion integration has a real Home Assistant config entry."""
     try:
-        result = request_json(
-            f"{CORE_API}/config/config_entries/flow",
-            method="POST",
-            headers=core_headers(),
-            payload={
-                "handler": "geocoded_tracker",
-                "show_advanced_options": False,
-            },
-        )
+        entries = get_companion_entries()
     except AppError as err:
         LOG.info(
-            "Companion integration is not active yet; a Home Assistant Core "
-            "restart is required after the app update: %s",
+            "Companion integration cannot be inspected yet; Home Assistant Core "
+            "may still need a restart: %s",
             err,
         )
         with STATUS_LOCK:
             STATUS["companion_status"] = "restart_required"
         return False
 
-    if isinstance(result, dict):
+    if entries:
+        entry = entries[0]
+        entry_id = str(entry.get("entry_id") or "")
+        state = str(entry.get("state") or "").lower()
+
+        if entry_id and state not in {"loaded"}:
+            try:
+                reload_companion_entry(entry_id)
+                LOG.info("Requested reload of companion config entry %s", entry_id)
+            except AppError as err:
+                LOG.warning("Could not reload companion config entry %s: %s", entry_id, err)
+                with STATUS_LOCK:
+                    STATUS["companion_status"] = "error"
+                return False
+
+        with STATUS_LOCK:
+            STATUS["companion_status"] = "active"
+        return True
+
+    try:
+        result = request_json(
+            f"{CORE_API}/config/config_entries/flow",
+            method="POST",
+            headers=core_headers(),
+            payload={"handler": "geocoded_tracker"},
+        )
+
+        if isinstance(result, dict) and str(result.get("type") or "") == "form":
+            flow_id = str(result.get("flow_id") or "")
+            if not flow_id:
+                raise AppError("Companion config flow returned no flow_id")
+            result = request_json(
+                f"{CORE_API}/config/config_entries/flow/{urllib.parse.quote(flow_id)}",
+                method="POST",
+                headers=core_headers(),
+                payload={},
+            )
+
+        if not isinstance(result, dict):
+            raise AppError("Companion config flow returned an invalid response")
+
         result_type = str(result.get("type") or "")
         reason = str(result.get("reason") or "")
-        if result_type == "abort" and reason == "single_instance_allowed":
-            with STATUS_LOCK:
-                STATUS["companion_status"] = "active"
-            return True
-        if result_type == "create_entry":
-            with STATUS_LOCK:
-                STATUS["companion_status"] = "active"
-            LOG.info("Companion integration configured automatically")
-            return True
+        if result_type not in {"create_entry", "abort"}:
+            raise AppError(
+                f"Companion config flow did not finish (type={result_type or 'unknown'})"
+            )
+        if result_type == "abort" and reason not in {"single_instance_allowed"}:
+            raise AppError(f"Companion config flow aborted: {reason or 'unknown reason'}")
 
+        entries = get_companion_entries()
+        if not entries:
+            raise AppError(
+                "Companion config flow completed but no geocoded_tracker config entry exists"
+            )
+
+        entry_id = str(entries[0].get("entry_id") or "")
+        state = str(entries[0].get("state") or "").lower()
+        if entry_id and state not in {"loaded"}:
+            reload_companion_entry(entry_id)
+
+    except AppError as err:
+        LOG.warning("Companion integration setup is incomplete: %s", err)
+        with STATUS_LOCK:
+            STATUS["companion_status"] = "error"
+        return False
+
+    LOG.info("Companion integration config entry is present")
     with STATUS_LOCK:
         STATUS["companion_status"] = "active"
     return True
