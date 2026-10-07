@@ -18,7 +18,6 @@ from typing import Any
 OPTIONS_FILE = Path("/data/options.json")
 COMPANION_RESTART_FILE = Path("/data/companion_restart_required")
 LOADED_COMPANION_VERSION_FILE = Path("/homeassistant/.geocoded_tracker_loaded_version")
-RESTART_NOTIFICATION_ID = "ha_geocoded_tracker_restart_required"
 CORE_API = "http://supervisor/core/api"
 SUPERVISOR_API = "http://supervisor"
 TRACKER_SCAN_INTERVAL_SECONDS = 30
@@ -196,22 +195,14 @@ def ensure_companion_integration() -> bool:
     return True
 
 
-def call_service(domain: str, service: str, payload: dict[str, Any]) -> None:
-    """Call a Home Assistant service."""
-    request_json(
-        f"{CORE_API}/services/{domain}/{service}",
-        method="POST",
-        headers=core_headers(),
-        payload=payload,
-    )
-
-
-def sync_restart_notification(last_sent_version: str | None) -> str | None:
-    """Create or clear the restart-required notification."""
+def pending_companion_version() -> str:
+    """Return the companion version waiting for a Home Assistant restart."""
     try:
-        pending_version = COMPANION_RESTART_FILE.read_text(encoding="utf-8").strip()
+        pending_version = COMPANION_RESTART_FILE.read_text(
+            encoding="utf-8"
+        ).strip()
     except OSError:
-        pending_version = ""
+        return ""
 
     try:
         loaded_version = LOADED_COMPANION_VERSION_FILE.read_text(
@@ -220,46 +211,15 @@ def sync_restart_notification(last_sent_version: str | None) -> str | None:
     except OSError:
         loaded_version = ""
 
-    if not pending_version:
-        return None
-
     if loaded_version == pending_version:
-        try:
-            call_service(
-                "persistent_notification",
-                "dismiss",
-                {"notification_id": RESTART_NOTIFICATION_ID},
-            )
-        except AppError as err:
-            LOG.debug("Could not dismiss restart notification: %s", err)
         try:
             COMPANION_RESTART_FILE.unlink()
         except OSError:
             pass
         LOG.info("Companion integration %s is active", loaded_version)
-        return None
+        return ""
 
-    if last_sent_version != pending_version:
-        call_service(
-            "persistent_notification",
-            "create",
-            {
-                "notification_id": RESTART_NOTIFICATION_ID,
-                "title": "HA Geocoded Tracker: Neustart erforderlich",
-                "message": (
-                    "Die Companion-Integration wurde auf Version "
-                    f"{pending_version} aktualisiert. Starte Home Assistant Core "
-                    "neu, damit die Änderungen aktiv werden."
-                ),
-            },
-        )
-        LOG.info(
-            "Home Assistant Core restart required for companion integration %s",
-            pending_version,
-        )
-        return pending_version
-
-    return last_sent_version
+    return pending_version
 
 
 def set_state(entity_id: str, state: str, attributes: dict[str, Any]) -> None:
@@ -764,7 +724,6 @@ def main() -> None:
     )
 
     companion_checked = False
-    restart_notice_version: str | None = None
     while True:
         try:
             options = load_options()
@@ -781,9 +740,7 @@ def main() -> None:
                 )
             )
 
-            restart_notice_version = sync_restart_notification(
-                restart_notice_version
-            )
+            required_companion_version = pending_companion_version()
 
             if not companion_checked:
                 companion_checked = ensure_companion_integration()
@@ -797,6 +754,7 @@ def main() -> None:
                     "icon": "mdi:map-marker-radius",
                     "extra_trackers": sorted(extra_trackers),
                     "companion_status": STATUS.get("companion_status", "unknown"),
+                    "required_companion_version": required_companion_version,
                 },
             )
 
