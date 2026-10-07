@@ -4,9 +4,11 @@ from __future__ import annotations
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
+from pathlib import Path
+
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from .const import DOMAIN
+from .const import DOMAIN, VERSION
 from .geocoder import NominatimGeocoder
 
 PLATFORMS = [Platform.SENSOR]
@@ -22,6 +24,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         )
     }
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+
+    loaded_version_file = Path(hass.config.path(".geocoded_tracker_loaded_version"))
+    await hass.async_add_executor_job(
+        loaded_version_file.write_text,
+        VERSION,
+        "utf-8",
+    )
     return True
 
 
