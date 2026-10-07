@@ -35,21 +35,16 @@ class GeocodedTrackerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_hassio(
         self, discovery_info: HassioServiceInfo
     ) -> ConfigFlowResult:
-        """Handle official Supervisor App discovery."""
+        """Create the integration directly from official Supervisor discovery."""
         await self._async_handle_discovery_without_unique_id()
-        self.context["title_placeholders"] = {
-            "name": discovery_info.name or "HA Geocoded Tracker"
-        }
-        return await self.async_step_hassio_confirm()
 
-    async def async_step_hassio_confirm(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        """Confirm setup discovered from the HA Geocoded Tracker App."""
-        if user_input is None:
-            return self.async_show_form(
-                step_id="hassio_confirm",
-                data_schema=probatio.Schema({}),
-            )
+        if self._async_current_entries():
+            return self.async_abort(reason="single_instance_allowed")
 
-        return self.async_create_entry(title="HA Geocoded Tracker", data={})
+        return self.async_create_entry(
+            title="HA Geocoded Tracker",
+            data={
+                "discovered_by": "hassio",
+                "app_slug": discovery_info.slug,
+            },
+        )
