@@ -2,6 +2,8 @@
 
 HA Geocoded Tracker creates Companion-style **Geocoded Location** sensors from existing Home Assistant GPS device trackers.
 
+The app also provides an **Ingress overview** in Home Assistant. It lists each detected iCloud tracker next to the generated sensor and shows its current state, address, zone, coordinates, GPS accuracy and the time of the last successful reverse-geocoding request.
+
 The app is designed primarily for iCloud-based trackers. It automatically detects trackers that expose latitude/longitude together with the iCloud-style position attributes and creates a geocoded sensor for each one.
 
 ## How it works
