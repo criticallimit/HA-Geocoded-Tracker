@@ -60,7 +60,7 @@ def load_cache() -> dict[str, Any]:
                 return data
     except (OSError, ValueError):
         pass
-    return {"trackers": {}, "last_nominatim_request": 0.0}
+    return {"trackers": {}, "last_nominatim_request_epoch": 0.0}
 
 
 def save_cache(cache: dict[str, Any]) -> None:
@@ -287,7 +287,7 @@ def reverse_geocode(
     language: str,
 ) -> dict[str, Any]:
     """Reverse geocode with Nominatim and enforce the public rate limit."""
-    elapsed = time.monotonic() - float(cache.get("last_nominatim_request_monotonic", 0.0))
+    elapsed = time.time() - float(cache.get("last_nominatim_request_epoch", 0.0))
     if elapsed < NOMINATIM_MIN_INTERVAL:
         time.sleep(NOMINATIM_MIN_INTERVAL - elapsed)
 
@@ -311,7 +311,7 @@ def reverse_geocode(
             timeout=20,
         )
     finally:
-        cache["last_nominatim_request_monotonic"] = time.monotonic()
+        cache["last_nominatim_request_epoch"] = time.time()
 
     if not isinstance(data, dict):
         raise AppError("Nominatim returned an unexpected response")
