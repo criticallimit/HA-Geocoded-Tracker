@@ -11,7 +11,11 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import Event, HomeAssistant, State, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.helpers.event import (
+    TrackStates,
+    async_track_state_change_event,
+    async_track_state_change_filtered,
+)
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from .const import (
@@ -99,11 +103,11 @@ async def async_setup_entry(
         )
     )
     entry.async_on_unload(
-        async_track_state_change_event(
+        async_track_state_change_filtered(
             hass,
-            [state.entity_id for state in hass.states.async_all("device_tracker")],
+            TrackStates(False, set(), {"device_tracker"}),
             manager.async_tracker_changed,
-        )
+        ).async_remove
     )
     hass.data[DOMAIN][entry.entry_id]["manager"] = manager
 

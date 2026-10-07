@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import http.client
 import json
 import logging
 import os
@@ -17,7 +18,7 @@ from typing import Any
 
 OPTIONS_FILE = Path("/data/options.json")
 COMPANION_RESTART_FILE = Path("/data/companion_restart_required")
-LOADED_COMPANION_VERSION_FILE = Path("/homeassistant/.geocoded_tracker_loaded_version")
+RUNTIME_ENTITY_ID = "geocoded_tracker.companion"
 CORE_API = "http://supervisor/core/api"
 SUPERVISOR_API = "http://supervisor"
 TRACKER_SCAN_INTERVAL_SECONDS = 30
@@ -35,6 +36,9 @@ STATUS: dict[str, Any] = {
     "discovery_uuid": None,
     "config_entry_state": None,
     "config_entry_id": None,
+    "companion_error": None,
+    "loaded_companion_version": None,
+    "restart_required": False,
 }
 
 
@@ -116,6 +120,8 @@ def request_json(
         raise AppError(f"HTTP {err.code} for {url}: {detail}") from err
     except urllib.error.URLError as err:
         raise AppError(f"Request failed for {url}: {err}") from err
+    except (OSError, http.client.HTTPException) as err:
+        raise AppError(f"Request failed for {url}: {err}") from err
 
     if not raw:
         return None
@@ -188,8 +194,11 @@ def get_companion_config_entries() -> list[dict[str, Any]]:
         headers=core_headers(),
     )
     if not isinstance(data, list):
-        return []
-    return [item for item in data if isinstance(item, dict)]
+        raise AppError("Home Assistant returned an unexpected config entries response")
+    return [
+        item for item in data
+        if isinstance(item, dict) and item.get("domain") == "geocoded_tracker"
+    ]
 
 
 def refresh_companion_diagnostics() -> None:
@@ -197,9 +206,11 @@ def refresh_companion_diagnostics() -> None:
     version = installed_companion_version()
     entry_id = None
     entry_state = None
+    error = None
     try:
         entries = get_companion_config_entries()
-    except AppError:
+    except AppError as err:
+        error = str(err)
         entries = []
 
     if entries:
@@ -211,11 +222,14 @@ def refresh_companion_diagnostics() -> None:
         STATUS["companion_version"] = version
         STATUS["config_entry_id"] = entry_id
         STATUS["config_entry_state"] = entry_state
-        if entry_state == "loaded":
+        STATUS["companion_error"] = error
+        if error:
+            STATUS["companion_status"] = "diagnostics_unavailable"
+        elif entry_state == "loaded":
             STATUS["companion_status"] = "loaded"
         elif entry_state:
             STATUS["companion_status"] = entry_state
-        elif STATUS.get("companion_status") == "unknown":
+        else:
             STATUS["companion_status"] = "not_configured"
 
 
@@ -230,11 +244,16 @@ def ensure_supervisor_discovery() -> bool:
                 "service": "geocoded_tracker",
                 "config": {
                     "source": "HA Geocoded Tracker App",
+                    # Supervisor does not push identical messages again. A new
+                    # companion version must trigger discovery after an update.
+                    "companion_version": installed_companion_version(),
                 },
             },
         )
         data = response.get("data") if isinstance(response, dict) else None
         uuid = data.get("uuid") if isinstance(data, dict) else None
+        if not isinstance(response, dict) or response.get("result") != "ok" or not uuid:
+            raise AppError("Supervisor did not acknowledge discovery with a UUID")
         LOG.info(
             "Published geocoded_tracker through Supervisor discovery%s",
             f" ({uuid})" if uuid else "",
@@ -263,23 +282,28 @@ def dismiss_legacy_restart_notification() -> None:
         pass
 
 
-def pending_companion_version() -> str:
+def pending_companion_version(states: list[dict[str, Any]]) -> str:
     """Return the companion version waiting for a Home Assistant restart."""
     try:
         pending_version = COMPANION_RESTART_FILE.read_text(
             encoding="utf-8"
         ).strip()
     except OSError:
+        pending_version = ""
+
+    runtime = next(
+        (state for state in states if state.get("entity_id") == RUNTIME_ENTITY_ID),
+        {},
+    )
+    loaded_version = (runtime.get("attributes") or {}).get("version")
+    with STATUS_LOCK:
+        STATUS["loaded_companion_version"] = loaded_version
+        loaded = STATUS["config_entry_state"] == "loaded"
+
+    if not pending_version:
         return ""
 
-    try:
-        loaded_version = LOADED_COMPANION_VERSION_FILE.read_text(
-            encoding="utf-8"
-        ).strip()
-    except OSError:
-        loaded_version = ""
-
-    if loaded_version == pending_version:
+    if loaded and runtime.get("state") == "loaded" and loaded_version == pending_version:
         try:
             COMPANION_RESTART_FILE.unlink()
         except OSError:
@@ -646,9 +670,12 @@ function render(data) {
   document.getElementById("companionStatus").innerHTML =
     row("Status", data.companion_status || "unknown") +
     row("Installierte Version", data.companion_version || "—") +
+    row("Geladene Version", data.loaded_companion_version || "—") +
     row("Discovery UUID", data.discovery_uuid || "—") +
     row("Config Entry", data.config_entry_id || "—") +
-    row("Config-Entry-Status", data.config_entry_state || "—");
+    row("Config-Entry-Status", data.config_entry_state || "—") +
+    row("Neustart", data.restart_required ? "Home Assistant Core einmal neu starten (App danach weiterlaufen lassen)." : "Nicht erforderlich") +
+    row("Diagnosefehler", data.companion_error || "—");
   const grid = document.getElementById("grid");
   if (!trackers.length) {
     grid.innerHTML = '<div class="empty">Noch keine passenden iCloud-GPS-Tracker gefunden.</div>';
@@ -819,13 +846,20 @@ def main() -> None:
                 )
             )
 
-            required_companion_version = pending_companion_version()
-
+            # Application startup does not imply Core has finished starting.
+            # A stored discovery message is replayed by Core on its next start.
+            if get_ha_config().get("state") != "RUNNING":
+                LOG.info("Waiting for Home Assistant Core to finish starting")
+                time.sleep(TRACKER_SCAN_INTERVAL_SECONDS)
+                continue
             if not discovery_published:
                 discovery_published = ensure_supervisor_discovery()
 
             refresh_companion_diagnostics()
             states = get_states()
+            required_companion_version = pending_companion_version(states)
+            with STATUS_LOCK:
+                STATUS["restart_required"] = bool(required_companion_version)
             set_state(
                 "sensor.ha_geocoded_tracker_control",
                 "ready",

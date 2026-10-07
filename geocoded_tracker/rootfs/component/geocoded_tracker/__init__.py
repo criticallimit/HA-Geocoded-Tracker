@@ -1,8 +1,6 @@
 """HA Geocoded Tracker companion integration."""
 from __future__ import annotations
 
-from pathlib import Path
-
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import Event, HomeAssistant, callback
@@ -10,7 +8,13 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.event import async_track_state_change_event
 
-from .const import CONTROL_ENTITY_ID, DOMAIN, RESTART_ISSUE_ID, VERSION
+from .const import (
+    CONTROL_ENTITY_ID,
+    DOMAIN,
+    RESTART_ISSUE_ID,
+    RUNTIME_ENTITY_ID,
+    VERSION,
+)
 from .geocoder import NominatimGeocoder
 
 PLATFORMS = [Platform.SENSOR]
@@ -61,12 +65,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     }
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
-    loaded_version_file = Path(hass.config.path(".geocoded_tracker_loaded_version"))
-    await hass.async_add_executor_job(
-        loaded_version_file.write_text,
-        VERSION,
-        "utf-8",
-    )
+    # This state belongs to the running Core process; a file survives restarts
+    # and cannot prove that the integration is currently active.
+    hass.states.async_set(RUNTIME_ENTITY_ID, "loaded", {"version": VERSION})
 
     entry.async_on_unload(
         async_track_state_change_event(
@@ -84,4 +85,6 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded:
         hass.data[DOMAIN].pop(entry.entry_id, None)
+        hass.states.async_remove(RUNTIME_ENTITY_ID)
+        ir.async_delete_issue(hass, DOMAIN, RESTART_ISSUE_ID)
     return unloaded

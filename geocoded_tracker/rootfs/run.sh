@@ -8,6 +8,12 @@ STAGE="$COMPONENT_ROOT/.geocoded_tracker.new"
 BACKUP="$COMPONENT_ROOT/.geocoded_tracker.previous"
 PENDING="/data/companion_restart_required"
 
+# Do not silently install into the container if the config mount is missing.
+if [ ! -d /homeassistant ]; then
+  echo "Home Assistant config mount /homeassistant is missing" >&2
+  exit 1
+fi
+
 # Validate the bundled companion integration before touching the installed copy.
 python3 - <<'PY'
 import ast
@@ -78,10 +84,6 @@ if [ -f "$TARGET/manifest.json" ]; then
   INSTALLED_VERSION="$(python3 -c 'import json; print(json.load(open("/homeassistant/custom_components/geocoded_tracker/manifest.json", encoding="utf-8")).get("version", ""))' 2>/dev/null || true)"
 fi
 
-if [ "$INSTALLED_VERSION" != "$BUNDLED_VERSION" ]; then
-  printf '%s' "$BUNDLED_VERSION" > "$PENDING"
-fi
-
 # Stage a complete copy first. This avoids leaving a partially updated
 # custom component behind if copying fails.
 mkdir -p "$COMPONENT_ROOT"
@@ -100,6 +102,11 @@ else
     mv "$BACKUP" "$TARGET"
   fi
   exit 1
+fi
+
+if [ "$INSTALLED_VERSION" != "$BUNDLED_VERSION" ]; then
+  printf '%s' "$BUNDLED_VERSION" > "$PENDING"
+  echo "Installed companion $BUNDLED_VERSION; restart Home Assistant Core once."
 fi
 
 exec python3 /app.py

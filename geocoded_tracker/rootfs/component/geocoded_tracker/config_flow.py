@@ -3,8 +3,6 @@ from __future__ import annotations
 
 from typing import Any
 
-import probatio
-
 from homeassistant import config_entries
 from homeassistant.config_entries import ConfigFlowResult
 from homeassistant.helpers.service_info.hassio import HassioServiceInfo
@@ -27,7 +25,6 @@ class GeocodedTrackerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if user_input is None:
             return self.async_show_form(
                 step_id="user",
-                data_schema=probatio.Schema({}),
             )
 
         return self.async_create_entry(title="HA Geocoded Tracker", data={})
@@ -36,7 +33,8 @@ class GeocodedTrackerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self, discovery_info: HassioServiceInfo
     ) -> ConfigFlowResult:
         """Create the integration directly from official Supervisor discovery."""
-        await self._async_handle_discovery_without_unique_id()
+        await self.async_set_unique_id(discovery_info.uuid)
+        self._abort_if_unique_id_configured()
 
         if self._async_current_entries():
             return self.async_abort(reason="single_instance_allowed")

@@ -3,8 +3,6 @@ from __future__ import annotations
 
 from typing import Any
 
-import probatio
-
 from homeassistant.components.repairs import RepairsFlow, RepairsFlowResult
 from homeassistant.core import HomeAssistant
 
@@ -30,7 +28,6 @@ class RestartRequiredFixFlow(RepairsFlow):
 
         return self.async_show_form(
             step_id="confirm_restart",
-            data_schema=probatio.Schema({}),
         )
 
 

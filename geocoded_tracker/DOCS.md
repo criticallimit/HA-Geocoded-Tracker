@@ -8,6 +8,17 @@ The App includes a small Home Assistant companion integration. This companion in
 
 After installing or updating to the first version that contains the companion integration, **Home Assistant Core must be restarted once** so Home Assistant can load the new custom component. The App then creates the companion integration entry automatically.
 
+Updating to **0.1.24** also requires one Core restart after the App has started.
+Keep the App running. This corrects the companion's classification from a Helper
+to a Service, so it appears on **Settings → Devices & services → Integrations**.
+An existing entry is preserved; do not delete it or reinstall the integration.
+
+Ingress shows the installed and live loaded versions separately. A discovery UUID
+only confirms Supervisor acceptance. The restart hint remains until Core reports
+a loaded Config Entry and the running companion reports the required version.
+This hint also works on first installation, before the companion can create a
+Repair. API failures are shown as diagnostic errors, not as missing entries.
+
 For each active tracker, the system:
 
 - reads the current latitude and longitude from Home Assistant,
