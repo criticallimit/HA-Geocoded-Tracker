@@ -62,6 +62,14 @@ def load_options() -> dict[str, Any]:
     return defaults
 
 
+def write_options_file(options: dict[str, Any]) -> None:
+    """Write options locally after Supervisor accepted them."""
+    tmp = OPTIONS_FILE.with_suffix(".tmp")
+    with tmp.open("w", encoding="utf-8") as file:
+        json.dump(options, file, ensure_ascii=False, indent=2)
+    tmp.replace(OPTIONS_FILE)
+
+
 def load_cache() -> dict[str, Any]:
     """Load persistent cache."""
     try:
@@ -870,6 +878,7 @@ class IngressHandler(BaseHTTPRequestHandler):
                 raise AppError("Ungültige Einstellungsdaten.")
             options = validated_options(payload)
             save_app_options(options)
+            write_options_file(options)
         except (ValueError, AppError) as err:
             self._send_json(400, {"ok": False, "error": str(err)})
             return
