@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.7
+
+- Fixed the Ingress "Zurück zur App" button for the current Home Assistant app route.
+- The button now opens `/config/app/<slug>`.
+
 ## 0.1.6
 
 - Removed the user-facing minimum-distance and scan-interval settings.
