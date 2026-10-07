@@ -31,6 +31,10 @@ STATUS: dict[str, Any] = {
     "last_scan": None,
     "error": None,
     "companion_status": "unknown",
+    "companion_version": None,
+    "discovery_uuid": None,
+    "config_entry_state": None,
+    "config_entry_id": None,
 }
 
 
@@ -166,6 +170,55 @@ def save_app_options(options: dict[str, Any]) -> None:
     )
 
 
+def installed_companion_version() -> str | None:
+    """Return the companion version installed in Home Assistant config."""
+    manifest = Path("/homeassistant/custom_components/geocoded_tracker/manifest.json")
+    try:
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    version = data.get("version")
+    return str(version) if version else None
+
+
+def get_companion_config_entries() -> list[dict[str, Any]]:
+    """Read geocoded_tracker config entries from Home Assistant."""
+    data = request_json(
+        f"{CORE_API}/config/config_entries/entry?domain=geocoded_tracker",
+        headers=core_headers(),
+    )
+    if not isinstance(data, list):
+        return []
+    return [item for item in data if isinstance(item, dict)]
+
+
+def refresh_companion_diagnostics() -> None:
+    """Refresh installed version and Home Assistant config entry state."""
+    version = installed_companion_version()
+    entry_id = None
+    entry_state = None
+    try:
+        entries = get_companion_config_entries()
+    except AppError:
+        entries = []
+
+    if entries:
+        entry = entries[0]
+        entry_id = str(entry.get("entry_id") or "") or None
+        entry_state = str(entry.get("state") or "") or None
+
+    with STATUS_LOCK:
+        STATUS["companion_version"] = version
+        STATUS["config_entry_id"] = entry_id
+        STATUS["config_entry_state"] = entry_state
+        if entry_state == "loaded":
+            STATUS["companion_status"] = "loaded"
+        elif entry_state:
+            STATUS["companion_status"] = entry_state
+        elif STATUS.get("companion_status") == "unknown":
+            STATUS["companion_status"] = "not_configured"
+
+
 def ensure_supervisor_discovery() -> bool:
     """Publish the companion integration through official Supervisor discovery."""
     try:
@@ -188,6 +241,7 @@ def ensure_supervisor_discovery() -> bool:
         )
         with STATUS_LOCK:
             STATUS["companion_status"] = "discovered"
+            STATUS["discovery_uuid"] = str(uuid) if uuid else None
         return True
     except AppError as err:
         LOG.warning("Could not publish Supervisor discovery: %s", err)
@@ -760,6 +814,7 @@ def main() -> None:
             if not discovery_published:
                 discovery_published = ensure_supervisor_discovery()
 
+            refresh_companion_diagnostics()
             states = get_states()
             set_state(
                 "sensor.ha_geocoded_tracker_control",
