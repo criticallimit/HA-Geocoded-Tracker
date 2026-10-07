@@ -575,6 +575,9 @@ body {
 }
 main { max-width: 1180px; margin: 0 auto; padding: 22px; }
 header { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; margin-bottom:20px; }
+.header-left { display:flex; align-items:center; gap:14px; min-width:0; }
+.header-logo { width:52px; height:52px; flex:0 0 52px; border-radius:10px; display:block; }
+.header-title { min-width:0; }
 .header-right { display:flex; align-items:flex-start; gap:12px; }
 button, input, select { font: inherit; }
 button {
@@ -640,6 +643,8 @@ h1 { font-size: 25px; margin: 0 0 5px; font-weight: 600; }
 @media (max-width:600px) {
   main { padding:14px; }
   header { display:block; }
+  .header-left { margin-bottom:10px; }
+  .header-logo { width:46px; height:46px; flex-basis:46px; border-radius:9px; }
   .header-right { width:100%; justify-content:space-between; margin-top:10px; }
   .status { text-align:left; margin-top:0; }
   .grid { grid-template-columns:1fr; }
@@ -652,9 +657,12 @@ h1 { font-size: 25px; margin: 0 0 5px; font-weight: 600; }
 <body>
 <main>
 <header>
-  <div>
-    <h1>HA Geocoded Tracker</h1>
-    <div class="subtitle">Die Standorte deiner Geräte auf einen Blick</div>
+  <div class="header-left">
+    <img class="header-logo" src="app_icon.png" alt="" width="52" height="52">
+    <div class="header-title">
+      <h1>HA Geocoded Tracker</h1>
+      <div class="subtitle">Die Standorte deiner Geräte auf einen Blick</div>
+    </div>
   </div>
   <div class="header-right">
     <div class="status" id="status">Lade …</div>
@@ -852,6 +860,19 @@ class IngressHandler(BaseHTTPRequestHandler):
         path = urllib.parse.urlparse(self.path).path.rstrip("/")
         if path.endswith("/api/status") or path == "/api/status":
             self._send_json(200, status_snapshot())
+            return
+        if path.endswith("/app_icon.png") or path == "/app_icon.png":
+            try:
+                body = Path("/app_icon.png").read_bytes()
+            except OSError:
+                self.send_error(404)
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "image/png")
+            self.send_header("Cache-Control", "public, max-age=86400")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
             return
 
         body = INGRESS_HTML.encode("utf-8")

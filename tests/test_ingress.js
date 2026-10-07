@@ -32,6 +32,8 @@ assert.equal(context.localTime("2026-10-07T11:10:24Z", null), "—");
 assert.equal(context.localTime("2026-10-07T11:10:24Z", "Invalid/Zone"), "—");
 const data = {options: {extra_trackers: []}, available_extra_trackers: []};
 assert.doesNotMatch(source, /id="companionStatus"/);
+assert.match(source, /class="header-logo"/, "Ingress header must render the app logo");
+assert.match(source, /src="app_icon\\.png"/, "Ingress header must use the bundled app logo asset");
 context.render({
   ...data,
   restart_required: true,
