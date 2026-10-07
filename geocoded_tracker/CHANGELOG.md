@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.6
+
+- Removed the user-facing minimum-distance and scan-interval settings.
+- Tracker checks now use a fixed internal 30-second interval.
+- Reverse geocoding only runs after a real coordinate change, with a fixed 5 m GPS-jitter guard.
+- Ingress settings are reduced to tracker selection mode and log level.
+
 ## 0.1.5
 
 - Added a "Zurück zur App" button to the Ingress page.
