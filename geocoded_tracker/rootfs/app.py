@@ -38,6 +38,17 @@ class AppError(Exception):
     """Application-level error."""
 
 
+def is_transient_core_error(err: AppError) -> bool:
+    """Return whether Home Assistant Core is temporarily unavailable."""
+    message = str(err)
+    return (
+        "HTTP 502 for http://supervisor/core/api/" in message
+        or "HTTP 503 for http://supervisor/core/api/" in message
+        or "Connection refused" in message
+        or "Remote end closed connection" in message
+    )
+
+
 def load_options() -> dict[str, Any]:
     """Load Supervisor app options."""
     defaults = {
@@ -811,8 +822,14 @@ def main() -> None:
                 STATUS["error"] = None
 
         except AppError as err:
-            LOG.error("%s", err)
-            set_ingress_error(str(err))
+            if is_transient_core_error(err):
+                LOG.info("Home Assistant Core is temporarily unavailable: %s", err)
+                with STATUS_LOCK:
+                    STATUS["last_scan"] = time.strftime("%Y-%m-%d %H:%M:%S")
+                    STATUS["error"] = None
+            else:
+                LOG.error("%s", err)
+                set_ingress_error(str(err))
         except Exception as err:
             LOG.exception("Unexpected error")
             set_ingress_error(f"Unexpected error: {err}")
