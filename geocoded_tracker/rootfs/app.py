@@ -322,6 +322,21 @@ def reverse_geocode(
     return data
 
 
+def sensor_state_from_attributes(attributes: dict[str, Any]) -> str:
+    """Return a Companion-style sensor state.
+
+    When the tracker is inside one or more Home Assistant zones, the first
+    zone name becomes the sensor state. Otherwise the geocoded address name
+    is used.
+    """
+    zones = attributes.get("Zones")
+    if isinstance(zones, list) and zones:
+        return str(zones[0])
+
+    name = attributes.get("Name")
+    return str(name) if name else "N/A"
+
+
 def build_sensor(
     source: dict[str, Any],
     geocoded: dict[str, Any],
@@ -390,7 +405,7 @@ def build_sensor(
         "icon": "mdi:map",
         "friendly_name": f"{friendly} Geocoded Location",
     }
-    return name, attributes
+    return sensor_state_from_attributes(attributes), attributes
 
 
 def update_dynamic_attributes(
@@ -504,11 +519,7 @@ def main() -> None:
                             state_by_id,
                             time_zone,
                         )
-                        sensor_state = str(
-                            per_tracker.get("sensor_state")
-                            or sensor_attributes.get("Name")
-                            or "N/A"
-                        )
+                        sensor_state = sensor_state_from_attributes(sensor_attributes)
                     else:
                         per_tracker["last_geocoded_latitude"] = latitude
                         per_tracker["last_geocoded_longitude"] = longitude
@@ -528,11 +539,8 @@ def main() -> None:
                         state_by_id,
                         time_zone,
                     )
-                    sensor_state = str(
-                        per_tracker.get("sensor_state")
-                        or sensor_attributes.get("Name")
-                        or "N/A"
-                    )
+                    sensor_state = sensor_state_from_attributes(sensor_attributes)
+                    per_tracker["sensor_state"] = sensor_state
                     per_tracker["attributes"] = sensor_attributes
 
                 try:
