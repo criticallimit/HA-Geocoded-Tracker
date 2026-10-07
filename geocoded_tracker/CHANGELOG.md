@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.3
+
+- Fixed Home Assistant Core API authentication in the App container.
+- Explicitly enables Supervisor API access with the Home Assistant role.
+- Added compatibility fallback for legacy token environments.
+
 ## 0.1.2
 
 - Added an Ingress overview page.
