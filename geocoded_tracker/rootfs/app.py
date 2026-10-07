@@ -584,6 +584,10 @@ h1 { font-size: 25px; margin: 0 0 5px; font-weight: 600; }
 </header>
 <div id="error"></div>
 <section class="settings">
+  <h2>Companion-Status</h2>
+  <div class="rows" id="companionStatus"></div>
+</section>
+<section class="settings">
   <h2>Einstellungen</h2>
   <div class="settings-grid">
     <div class="field tracker-field">
@@ -639,6 +643,12 @@ function render(data) {
   }
   status.textContent = trackers.length + " Tracker · Letzte Prüfung: " + (data.last_scan || "—");
   document.getElementById("error").innerHTML = data.error ? '<div class="error">'+esc(data.error)+'</div>' : "";
+  document.getElementById("companionStatus").innerHTML =
+    row("Status", data.companion_status || "unknown") +
+    row("Installierte Version", data.companion_version || "—") +
+    row("Discovery UUID", data.discovery_uuid || "—") +
+    row("Config Entry", data.config_entry_id || "—") +
+    row("Config-Entry-Status", data.config_entry_state || "—");
   const grid = document.getElementById("grid");
   if (!trackers.length) {
     grid.innerHTML = '<div class="empty">Noch keine passenden iCloud-GPS-Tracker gefunden.</div>';
