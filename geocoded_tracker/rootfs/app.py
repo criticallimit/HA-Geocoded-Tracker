@@ -744,7 +744,11 @@ function render(data) {
   status.textContent = trackers.length + " Tracker · Letzte Prüfung: " + localTime(data.last_scan, data.time_zone);
   document.getElementById("error").innerHTML = data.error ? '<div class="error">'+esc(data.error)+'</div>' : "";
   document.getElementById("setupNotice").hidden =
-    !(data.restart_required && !data.loaded_companion_version);
+    !(
+      data.restart_required &&
+      data.companion_version &&
+      data.loaded_companion_version !== data.companion_version
+    );
   const grid = document.getElementById("grid");
   if (!trackers.length) {
     grid.innerHTML = '<div class="empty">Noch keine passenden iCloud-GPS-Tracker gefunden.</div>';
