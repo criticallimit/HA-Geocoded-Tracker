@@ -166,42 +166,10 @@ def save_app_options(options: dict[str, Any]) -> None:
     )
 
 
-def supervisor_data(payload: Any) -> Any:
-    """Unwrap the Supervisor API response format when present."""
-    if isinstance(payload, dict) and "data" in payload:
-        return payload.get("data")
-    return payload
-
-
 def ensure_supervisor_discovery() -> bool:
     """Publish the companion integration through official Supervisor discovery."""
     try:
-        app_info = get_app_info()
-        app_slug = str(app_info.get("slug") or "")
         response = request_json(
-            f"{SUPERVISOR_API}/discovery",
-            headers=core_headers(),
-        )
-        data = supervisor_data(response)
-
-        discoveries: list[dict[str, Any]] = []
-        if isinstance(data, dict):
-            raw = data.get("discovery", [])
-            if isinstance(raw, list):
-                discoveries = [item for item in raw if isinstance(item, dict)]
-        elif isinstance(data, list):
-            discoveries = [item for item in data if isinstance(item, dict)]
-
-        for item in discoveries:
-            if (
-                str(item.get("service") or "") == "geocoded_tracker"
-                and (not app_slug or str(item.get("addon") or "") == app_slug)
-            ):
-                with STATUS_LOCK:
-                    STATUS["companion_status"] = "discovered"
-                return True
-
-        request_json(
             f"{SUPERVISOR_API}/discovery",
             method="POST",
             headers=core_headers(),
@@ -212,11 +180,15 @@ def ensure_supervisor_discovery() -> bool:
                 },
             },
         )
-        LOG.info("Published geocoded_tracker through Supervisor discovery")
+        data = response.get("data") if isinstance(response, dict) else None
+        uuid = data.get("uuid") if isinstance(data, dict) else None
+        LOG.info(
+            "Published geocoded_tracker through Supervisor discovery%s",
+            f" ({uuid})" if uuid else "",
+        )
         with STATUS_LOCK:
             STATUS["companion_status"] = "discovered"
         return True
-
     except AppError as err:
         LOG.warning("Could not publish Supervisor discovery: %s", err)
         with STATUS_LOCK:
