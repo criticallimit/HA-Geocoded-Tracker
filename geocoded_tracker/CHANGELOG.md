@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.5
+
+- Added a "Zurück zur App" button to the Ingress page.
+- Added editable app settings directly to the Ingress page.
+- Settings are persisted through the official Supervisor app-options API.
+- Runtime settings are reloaded automatically by the running app.
+
 ## 0.1.4
 
 - Fixed Supervisor token visibility by starting the app through s6-overlay `with-contenv`.
