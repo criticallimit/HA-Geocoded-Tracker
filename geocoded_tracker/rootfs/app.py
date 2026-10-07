@@ -23,7 +23,7 @@ CACHE_FILE = Path("/data/cache.json")
 CORE_API = "http://supervisor/core/api"
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/reverse"
 USER_AGENT = (
-    "HA-Geocoded-Tracker/0.1.3 "
+    "HA-Geocoded-Tracker/0.1.4 "
     "(https://github.com/criticallimit/HA-Geocoded-Tracker)"
 )
 EARTH_RADIUS_METERS = 6_371_000.0
