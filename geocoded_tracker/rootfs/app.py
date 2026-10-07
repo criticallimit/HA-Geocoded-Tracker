@@ -24,7 +24,7 @@ CORE_API = "http://supervisor/core/api"
 SUPERVISOR_API = "http://supervisor"
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/reverse"
 USER_AGENT = (
-    "HA-Geocoded-Tracker/0.1.8 "
+    "HA-Geocoded-Tracker/0.1.9 "
     "(https://github.com/criticallimit/HA-Geocoded-Tracker)"
 )
 EARTH_RADIUS_METERS = 6_371_000.0
@@ -37,6 +37,7 @@ LOG = logging.getLogger("geocoded_tracker")
 STATUS_LOCK = threading.Lock()
 STATUS: dict[str, Any] = {
     "trackers": {},
+    "available_extra_trackers": [],
     "last_scan": None,
     "error": None,
 }
@@ -49,7 +50,7 @@ class AppError(Exception):
 def load_options() -> dict[str, Any]:
     """Load Supervisor app options."""
     defaults = {
-        "include_all_gps_trackers": False,
+        "extra_trackers": [],
         "log_level": "info",
     }
     try:
@@ -250,12 +251,60 @@ def looks_like_icloud_tracker(state: dict[str, Any]) -> bool:
 
 def find_trackers(
     states: list[dict[str, Any]],
-    include_all_gps_trackers: bool,
+    extra_trackers: set[str],
 ) -> list[dict[str, Any]]:
-    """Find source trackers."""
-    if include_all_gps_trackers:
-        return [state for state in states if tracker_has_position(state)]
-    return [state for state in states if looks_like_icloud_tracker(state)]
+    """Find automatic iCloud trackers plus explicitly selected GPS trackers."""
+    result: list[dict[str, Any]] = []
+    seen: set[str] = set()
+
+    for state in states:
+        entity_id = str(state.get("entity_id") or "")
+        if not tracker_has_position(state):
+            continue
+        if looks_like_icloud_tracker(state) or entity_id in extra_trackers:
+            if entity_id not in seen:
+                result.append(state)
+                seen.add(entity_id)
+
+    return result
+
+
+def extra_tracker_candidates(
+    states: list[dict[str, Any]],
+    selected: set[str],
+) -> list[dict[str, Any]]:
+    """Return non-iCloud GPS trackers available for optional selection."""
+    candidates: list[dict[str, Any]] = []
+    present_ids: set[str] = set()
+
+    for state in states:
+        if not tracker_has_position(state) or looks_like_icloud_tracker(state):
+            continue
+
+        entity_id = str(state.get("entity_id") or "")
+        attrs = state.get("attributes") or {}
+        candidates.append(
+            {
+                "entity_id": entity_id,
+                "name": str(attrs.get("friendly_name") or entity_id),
+                "selected": entity_id in selected,
+                "available": True,
+            }
+        )
+        present_ids.add(entity_id)
+
+    for entity_id in sorted(selected - present_ids):
+        candidates.append(
+            {
+                "entity_id": entity_id,
+                "name": entity_id,
+                "selected": True,
+                "available": False,
+            }
+        )
+
+    candidates.sort(key=lambda item: (not item["available"], item["name"].lower()))
+    return candidates
 
 
 def zone_names(
@@ -524,8 +573,20 @@ def validated_options(payload: dict[str, Any]) -> dict[str, Any]:
     if log_level not in {"debug", "info", "warning", "error"}:
         raise AppError("Ungültiger Log-Level.")
 
+    raw_extra = payload.get("extra_trackers", [])
+    if not isinstance(raw_extra, list):
+        raise AppError("Zusätzliche Tracker müssen als Liste übergeben werden.")
+
+    extra_trackers: list[str] = []
+    for entity_id in raw_extra:
+        entity_id = str(entity_id)
+        if not entity_id.startswith("device_tracker."):
+            raise AppError(f"Ungültiger Tracker: {entity_id}")
+        if entity_id not in extra_trackers:
+            extra_trackers.append(entity_id)
+
     return {
-        "include_all_gps_trackers": bool(payload.get("include_all_gps_trackers", False)),
+        "extra_trackers": extra_trackers,
         "log_level": log_level,
     }
 
@@ -590,6 +651,28 @@ h1 { font-size: 25px; margin: 0 0 5px; font-weight: 600; }
   border:1px solid var(--line); border-radius:8px;
 }
 .check { display:flex; align-items:center; gap:9px; min-height:40px; }
+.tracker-field { grid-column: span 3; }
+.tracker-list {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(230px,1fr));
+  gap:8px 12px;
+  padding:10px 12px;
+  background:#111315;
+  border:1px solid var(--line);
+  border-radius:8px;
+  min-height:42px;
+}
+.tracker-option {
+  display:flex;
+  align-items:flex-start;
+  gap:8px;
+  font-size:13px;
+}
+.tracker-option small {
+  display:block;
+  color:var(--muted);
+  word-break:break-all;
+}
 .settings-footer { display:flex; align-items:center; gap:12px; margin-top:14px; }
 .save-status { color:var(--muted); font-size:13px; }
 .error { border-color:#8b3a3a; color:#ef9a9a; margin-bottom:16px; }
@@ -601,6 +684,7 @@ h1 { font-size: 25px; margin: 0 0 5px; font-weight: 600; }
   .grid { grid-template-columns:1fr; }
   .row { grid-template-columns:115px 1fr; }
   .settings-grid { grid-template-columns:1fr; }
+  .tracker-field { grid-column:auto; }
 }
 </style>
 </head>
@@ -629,13 +713,12 @@ h1 { font-size: 25px; margin: 0 0 5px; font-weight: 600; }
         <option value="error">Error</option>
       </select>
     </div>
-    <div class="field">
-      <label>Tracker-Auswahl</label>
-      <label class="check">
-        <input id="includeAll" type="checkbox">
-        <span>Alle GPS-Tracker verwenden</span>
-      </label>
-      <span class="subtitle">Aus: nur erkannte iCloud-Tracker</span>
+    <div class="field tracker-field">
+      <label>Zusätzliche Tracker</label>
+      <div id="extraTrackers" class="tracker-list">
+        <span class="subtitle">Lade verfügbare GPS-Tracker …</span>
+      </div>
+      <span class="subtitle">iCloud-Tracker werden automatisch erkannt und müssen hier nicht ausgewählt werden.</span>
     </div>
   </div>
   <div class="settings-footer">
@@ -663,8 +746,23 @@ function render(data) {
   const trackers = Object.values(data.trackers || {});
   appSlug = data.app_slug || appSlug;
   if (!settingsLoaded && data.options) {
-    document.getElementById("includeAll").checked = !!data.options.include_all_gps_trackers;
     document.getElementById("logLevel").value = data.options.log_level || "info";
+    const selected = new Set(data.options.extra_trackers || []);
+    const candidates = data.available_extra_trackers || [];
+    const holder = document.getElementById("extraTrackers");
+    if (!candidates.length) {
+      holder.innerHTML = '<span class="subtitle">Keine weiteren GPS-Tracker gefunden.</span>';
+    } else {
+      holder.innerHTML = candidates.map(t => {
+        const checked = selected.has(t.entity_id) ? " checked" : "";
+        const disabled = t.available ? "" : " disabled";
+        const suffix = t.available ? "" : " · aktuell ohne GPS";
+        return '<label class="tracker-option">'+
+          '<input type="checkbox" class="extra-tracker" value="'+esc(t.entity_id)+'"'+checked+disabled+'>'+
+          '<span>'+esc(t.name)+suffix+'<small>'+esc(t.entity_id)+'</small></span>'+
+          '</label>';
+      }).join("");
+    }
     settingsLoaded = true;
   }
   status.textContent = trackers.length + " Tracker · Letzte Prüfung: " + (data.last_scan || "—");
@@ -707,7 +805,7 @@ document.getElementById("saveSettings").addEventListener("click", async () => {
   const saveStatus = document.getElementById("saveStatus");
   saveStatus.textContent = "Speichere …";
   const payload = {
-    include_all_gps_trackers: document.getElementById("includeAll").checked,
+    extra_trackers: Array.from(document.querySelectorAll(".extra-tracker:checked")).map(el => el.value),
     log_level: document.getElementById("logLevel").value
   };
   try {
@@ -815,7 +913,11 @@ def main() -> None:
     options = load_options()
     setup_logging(str(options.get("log_level", "info")))
 
-    include_all = bool(options.get("include_all_gps_trackers", False))
+    extra_trackers = {
+        str(entity_id)
+        for entity_id in options.get("extra_trackers", [])
+        if str(entity_id).startswith("device_tracker.")
+    }
 
     cache = load_cache()
     tracker_cache_root = cache.setdefault("trackers", {})
@@ -831,7 +933,11 @@ def main() -> None:
     while True:
         try:
             options = load_options()
-            include_all = bool(options.get("include_all_gps_trackers", False))
+            extra_trackers = {
+                str(entity_id)
+                for entity_id in options.get("extra_trackers", [])
+                if str(entity_id).startswith("device_tracker.")
+            }
             LOG.setLevel(getattr(logging, str(options.get("log_level", "info")).upper(), logging.INFO))
 
             if not ha_config:
@@ -845,7 +951,8 @@ def main() -> None:
                 for state in states
                 if state.get("entity_id")
             }
-            sources = find_trackers(states, include_all)
+            sources = find_trackers(states, extra_trackers)
+            candidates = extra_tracker_candidates(states, extra_trackers)
             used_ids: set[str] = set()
             active_source_ids = {
                 str(source.get("entity_id"))
@@ -853,14 +960,14 @@ def main() -> None:
                 if source.get("entity_id")
             }
             with STATUS_LOCK:
+                STATUS["available_extra_trackers"] = candidates
                 for stale_id in list(STATUS["trackers"]):
                     if stale_id not in active_source_ids:
                         STATUS["trackers"].pop(stale_id, None)
 
             if not sources:
                 LOG.warning(
-                    "No matching iCloud GPS device trackers found. "
-                    "Set include_all_gps_trackers=true to use every GPS tracker."
+                    "No matching iCloud GPS device trackers or selected extra trackers found."
                 )
 
             for source in sources:
