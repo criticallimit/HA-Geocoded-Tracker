@@ -6,6 +6,6 @@ NOMINATIM_URL = "https://nominatim.openstreetmap.org/reverse"
 REQUEST_INTERVAL_SECONDS = 1.1
 REQUEST_TIMEOUT_SECONDS = 15
 USER_AGENT = (
-    "HA-Geocoded-Tracker/0.1.13 "
+    "HA-Geocoded-Tracker/0.1.14 "
     "(https://github.com/criticallimit/HA-Geocoded-Tracker)"
 )
