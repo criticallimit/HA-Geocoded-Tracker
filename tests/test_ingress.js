@@ -1,0 +1,45 @@
+// Exercise the actual Ingress script with a minimal DOM and no network access.
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const vm = require("node:vm");
+const path = require("node:path");
+const source = fs.readFileSync(path.join(__dirname, "../geocoded_tracker/rootfs/app.py"), "utf8");
+const script = source.split("<script>")[1].split("</script>")[0];
+const elements = new Map();
+let requests = 0;
+const context = vm.createContext({
+  document: {
+    getElementById(id) {
+      if (!elements.has(id)) elements.set(id, {
+        innerHTML: "", textContent: "", listeners: {},
+        addEventListener(event, listener) { this.listeners[event] = listener; }
+      });
+      return elements.get(id);
+    },
+    querySelectorAll() { return []; }
+  },
+  fetch() { requests++; return new Promise(() => {}); },
+  setInterval() {},
+  window: { history: {}, top: {} },
+});
+vm.runInContext(script, context);
+const data = {options: {extra_trackers: []}, available_extra_trackers: []};
+context.render(data);
+assert.match(elements.get("extraTrackers").innerHTML, /Keine weiteren/);
+const candidate = {entity_id: "device_tracker.extra", name: "Extra", available: true};
+context.render({...data, available_extra_trackers: [candidate]});
+assert.match(elements.get("extraTrackers").innerHTML, /device_tracker.extra/);
+const before = elements.get("extraTrackers").innerHTML;
+elements.get("extraTrackers").listeners.change();
+context.render(data);
+assert.equal(elements.get("extraTrackers").innerHTML, before, "A status refresh must retain unsaved choices");
+vm.runInContext("settingsDirty = false", context);
+context.render({options: {extra_trackers: [candidate.entity_id]}, available_extra_trackers: [{...candidate, available: false}]});
+assert.match(elements.get("extraTrackers").innerHTML, /checked/);
+assert.doesNotMatch(elements.get("extraTrackers").innerHTML, /disabled/, "A saved unavailable tracker must be removable");
+context.render({...data, trackers: {mo: {source_name: "A&B", postal_code: "A&B", locality: "Town"}}});
+assert.match(elements.get("grid").innerHTML, /A&amp;B Town/);
+assert.doesNotMatch(elements.get("grid").innerHTML, /&amp;amp;/);
+context.refresh();
+assert.equal(requests, 1, "Slow status requests must not overlap");
+console.log("Ingress candidate refresh, unsaved choices, deselection, escaping and overlapping request checks passed");

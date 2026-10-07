@@ -7,12 +7,14 @@ import http.client
 import json
 import logging
 import os
+import re
 import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from math import isfinite
 from pathlib import Path
 from typing import Any
 
@@ -25,6 +27,7 @@ TRACKER_SCAN_INTERVAL_SECONDS = 30
 
 LOG = logging.getLogger("geocoded_tracker")
 
+OPTIONS_LOCK = threading.Lock()
 STATUS_LOCK = threading.Lock()
 STATUS: dict[str, Any] = {
     "trackers": {},
@@ -39,6 +42,7 @@ STATUS: dict[str, Any] = {
     "companion_error": None,
     "loaded_companion_version": None,
     "restart_required": False,
+    "app_slug": None,
 }
 
 
@@ -62,6 +66,7 @@ def load_options() -> dict[str, Any]:
     defaults = {
         "extra_trackers": [],
         "log_level": "info",
+        "geocoding_url": "https://nominatim.openstreetmap.org/reverse",
     }
     try:
         with OPTIONS_FILE.open("r", encoding="utf-8") as file:
@@ -69,6 +74,17 @@ def load_options() -> dict[str, Any]:
     except (OSError, ValueError):
         return defaults
     defaults.update(loaded if isinstance(loaded, dict) else {})
+    if not isinstance(defaults["extra_trackers"], list):
+        defaults["extra_trackers"] = []
+    url = str(defaults.get("geocoding_url") or "")
+    parsed = urllib.parse.urlparse(url)
+    if (
+        parsed.scheme not in ("http", "https")
+        or not parsed.hostname
+        or parsed.username
+        or parsed.password
+    ):
+        defaults["geocoding_url"] = "https://nominatim.openstreetmap.org/reverse"
     return defaults
 
 
@@ -168,12 +184,14 @@ def get_app_info() -> dict[str, Any]:
 
 def save_app_options(options: dict[str, Any]) -> None:
     """Persist app options through the Supervisor API."""
-    request_json(
+    result = request_json(
         f"{SUPERVISOR_API}/addons/self/options",
         method="POST",
         headers=core_headers(),
         payload={"options": options},
     )
+    if not isinstance(result, dict) or result.get("result") != "ok":
+        raise AppError("Supervisor hat die Einstellungen nicht bestätigt.")
 
 
 def installed_companion_version() -> str | None:
@@ -183,7 +201,7 @@ def installed_companion_version() -> str | None:
         data = json.loads(manifest.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
-    version = data.get("version")
+    version = data.get("version") if isinstance(data, dict) else None
     return str(version) if version else None
 
 
@@ -196,7 +214,8 @@ def get_companion_config_entries() -> list[dict[str, Any]]:
     if not isinstance(data, list):
         raise AppError("Home Assistant returned an unexpected config entries response")
     return [
-        item for item in data
+        item
+        for item in data
         if isinstance(item, dict) and item.get("domain") == "geocoded_tracker"
     ]
 
@@ -236,6 +255,12 @@ def refresh_companion_diagnostics() -> None:
 def ensure_supervisor_discovery() -> bool:
     """Publish the companion integration through official Supervisor discovery."""
     try:
+        try:
+            app_info = get_app_info()
+        except AppError:
+            app_info = {}
+        with STATUS_LOCK:
+            STATUS["app_slug"] = app_info.get("slug")
         response = request_json(
             f"{SUPERVISOR_API}/discovery",
             method="POST",
@@ -285,9 +310,7 @@ def dismiss_legacy_restart_notification() -> None:
 def pending_companion_version(states: list[dict[str, Any]]) -> str:
     """Return the companion version waiting for a Home Assistant restart."""
     try:
-        pending_version = COMPANION_RESTART_FILE.read_text(
-            encoding="utf-8"
-        ).strip()
+        pending_version = COMPANION_RESTART_FILE.read_text(encoding="utf-8").strip()
     except OSError:
         pending_version = ""
 
@@ -303,7 +326,11 @@ def pending_companion_version(states: list[dict[str, Any]]) -> str:
     if not pending_version:
         return ""
 
-    if loaded and runtime.get("state") == "loaded" and loaded_version == pending_version:
+    if (
+        loaded
+        and runtime.get("state") == "loaded"
+        and loaded_version == pending_version
+    ):
         try:
             COMPANION_RESTART_FILE.unlink()
         except OSError:
@@ -327,7 +354,8 @@ def set_state(entity_id: str, state: str, attributes: dict[str, Any]) -> None:
 def as_float(value: Any) -> float | None:
     """Convert a value to float."""
     try:
-        return float(value)
+        number = float(value)
+        return number if isfinite(number) else None
     except (TypeError, ValueError):
         return None
 
@@ -337,8 +365,10 @@ def tracker_has_position(state: dict[str, Any]) -> bool:
     attrs = state.get("attributes") or {}
     return (
         str(state.get("entity_id", "")).startswith("device_tracker.")
-        and as_float(attrs.get("latitude")) is not None
-        and as_float(attrs.get("longitude")) is not None
+        and (lat := as_float(attrs.get("latitude"))) is not None
+        and (lon := as_float(attrs.get("longitude"))) is not None
+        and -90 <= lat <= 90
+        and -180 <= lon <= 180
     )
 
 
@@ -357,10 +387,15 @@ def companion_sources(
     sensors = attributes.get("sensors", {})
     return (
         {item for item in trackers if isinstance(item, str)}
-        if isinstance(trackers, list) else set(),
-        {key: value for key, value in sensors.items()
-         if isinstance(key, str) and isinstance(value, str)}
-        if isinstance(sensors, dict) else {},
+        if isinstance(trackers, list)
+        else set(),
+        {
+            key: value
+            for key, value in sensors.items()
+            if isinstance(key, str) and isinstance(value, str)
+        }
+        if isinstance(sensors, dict)
+        else {},
     )
 
 
@@ -434,7 +469,9 @@ def update_ingress_status(
     source_id = str(source.get("entity_id") or "")
     target_attrs = (target or {}).get("attributes") or {}
     zones = target_attrs.get("Zones")
-    zone_text = ", ".join(str(item) for item in zones) if isinstance(zones, list) else ""
+    zone_text = (
+        ", ".join(str(item) for item in zones) if isinstance(zones, list) else ""
+    )
 
     item = {
         "source_entity_id": source_id,
@@ -443,10 +480,15 @@ def update_ingress_status(
         "target_name": str(target_attrs.get("friendly_name") or target_id or "—"),
         "sensor_state": str((target or {}).get("state") or "—"),
         "sensor_status": (
-            "Noch nicht angelegt" if target is None else
-            "Nicht geladen (wiederhergestellt)" if target_attrs.get("restored") else
-            "Aktiv, noch ohne Adresse" if target.get("state") == "unavailable" else
-            "Aktiv"
+            "Noch nicht angelegt"
+            if target is None
+            else "Nicht geladen (wiederhergestellt)"
+            if target_attrs.get("restored")
+            else "Adressabfrage fehlgeschlagen; erneuter Versuch folgt"
+            if target_attrs.get("geocoding_error")
+            else "Aktiv, noch ohne Adresse"
+            if target.get("state") == "unavailable"
+            else "Aktiv"
         ),
         "latitude": source_attrs.get("latitude"),
         "longitude": source_attrs.get("longitude"),
@@ -457,7 +499,8 @@ def update_ingress_status(
         "house_number": target_attrs.get("Sub Thoroughfare") or "N/A",
         "locality": target_attrs.get("Locality") or "N/A",
         "postal_code": target_attrs.get("Postal Code") or "N/A",
-        "last_geocoded": (target or {}).get("last_updated") or "—",
+        "last_geocoded": target_attrs.get("last_geocoded") or "—",
+        "geocoding_error": target_attrs.get("geocoding_error") or "—",
     }
 
     with STATUS_LOCK:
@@ -479,11 +522,6 @@ def status_snapshot() -> dict[str, Any]:
         snapshot = json.loads(json.dumps(STATUS, ensure_ascii=False))
 
     snapshot["options"] = load_options()
-    try:
-        app_info = get_app_info()
-        snapshot["app_slug"] = app_info.get("slug")
-    except AppError:
-        snapshot["app_slug"] = None
     return snapshot
 
 
@@ -495,16 +533,17 @@ def validated_options(payload: dict[str, Any]) -> dict[str, Any]:
 
     extra_trackers: list[str] = []
     for entity_id in raw_extra:
-        entity_id = str(entity_id)
-        if not entity_id.startswith("device_tracker."):
+        if not isinstance(entity_id, str) or not re.fullmatch(
+            r"device_tracker\.[a-z0-9_]+", entity_id
+        ):
             raise AppError(f"Ungültiger Tracker: {entity_id}")
         if entity_id not in extra_trackers:
             extra_trackers.append(entity_id)
 
     current = load_options()
     return {
+        **current,
         "extra_trackers": extra_trackers,
-        "log_level": str(current.get("log_level", "info")),
     }
 
 
@@ -639,6 +678,7 @@ h1 { font-size: 25px; margin: 0 0 5px; font-weight: 600; }
   </div>
 </section>
 <div class="grid" id="grid"></div>
+<p class="subtitle">Adressdaten: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a> · <a href="https://operations.osmfoundation.org/policies/nominatim/" target="_blank" rel="noopener">Nominatim-Nutzungsbedingungen</a></p>
 </main>
 <script>
 const esc = (v) => String(v ?? "—")
@@ -651,13 +691,17 @@ function row(label, value, cls="") {
   return '<div class="row"><div class="label">'+esc(label)+'</div><div class="value '+esc(cls)+'">'+esc(value)+'</div></div>';
 }
 let appSlug = null;
-let settingsLoaded = false;
+let settingsSignature = null;
+let settingsDirty = false;
+let refreshing = false;
+document.getElementById("extraTrackers").addEventListener("change", () => { settingsDirty = true; });
 
 function render(data) {
   const status = document.getElementById("status");
   const trackers = Object.values(data.trackers || {});
   appSlug = data.app_slug || appSlug;
-  if (!settingsLoaded && data.options) {
+  const signature = JSON.stringify([data.options, data.available_extra_trackers]);
+  if (!settingsDirty && signature !== settingsSignature && data.options) {
     const selected = new Set(data.options.extra_trackers || []);
     const candidates = data.available_extra_trackers || [];
     const holder = document.getElementById("extraTrackers");
@@ -666,7 +710,7 @@ function render(data) {
     } else {
       holder.innerHTML = candidates.map(t => {
         const checked = selected.has(t.entity_id) ? " checked" : "";
-        const disabled = t.available ? "" : " disabled";
+        const disabled = t.available || selected.has(t.entity_id) ? "" : " disabled";
         const suffix = t.available ? "" : " · aktuell ohne GPS";
         return '<label class="tracker-option">'+
           '<input type="checkbox" class="extra-tracker" value="'+esc(t.entity_id)+'"'+checked+disabled+'>'+
@@ -674,7 +718,7 @@ function render(data) {
           '</label>';
       }).join("");
     }
-    settingsLoaded = true;
+    settingsSignature = signature;
   }
   status.textContent = trackers.length + " Tracker · Letzte Prüfung: " + (data.last_scan || "—");
   document.getElementById("error").innerHTML = data.error ? '<div class="error">'+esc(data.error)+'</div>' : "";
@@ -693,8 +737,8 @@ function render(data) {
     return;
   }
   grid.innerHTML = trackers.map(t => {
-    const coords = esc(t.latitude) + ", " + esc(t.longitude);
-    const accuracy = t.gps_accuracy == null ? "—" : esc(t.gps_accuracy) + " m";
+    const coords = String(t.latitude ?? "—") + ", " + String(t.longitude ?? "—");
+    const accuracy = t.gps_accuracy == null ? "—" : String(t.gps_accuracy) + " m";
     return '<section class="card">'+
       '<div class="card-head"><h2>'+esc(t.source_name)+'</h2><div class="entity">'+esc(t.source_entity_id)+'</div></div>'+
       '<div class="rows">'+
@@ -704,11 +748,12 @@ function render(data) {
       row("Adresse", t.name)+
       row("Straße", t.thoroughfare)+
       row("Hausnummer", t.house_number)+
-      row("PLZ / Ort", esc(t.postal_code)+" "+esc(t.locality))+
+      row("PLZ / Ort", String(t.postal_code)+" "+String(t.locality))+
       row("Zone", t.zone)+
       row("Koordinaten", coords)+
       row("GPS-Genauigkeit", accuracy)+
-      row("Letzte Sensoraktualisierung", t.last_geocoded)+
+      row("Letzte erfolgreiche Adressabfrage", t.last_geocoded)+
+      row("Adressabfrage-Fehler", t.geocoding_error)+
       '</div></section>';
   }).join("");
 }
@@ -724,6 +769,9 @@ document.getElementById("backButton").addEventListener("click", () => {
 
 document.getElementById("saveSettings").addEventListener("click", async () => {
   const saveStatus = document.getElementById("saveStatus");
+  const button = document.getElementById("saveSettings");
+  button.disabled = true;
+  settingsDirty = true;
   saveStatus.textContent = "Speichere …";
   const payload = {
     extra_trackers: Array.from(document.querySelectorAll(".extra-tracker:checked")).map(el => el.value)
@@ -737,20 +785,27 @@ document.getElementById("saveSettings").addEventListener("click", async () => {
     const data = await r.json();
     if (!r.ok || !data.ok) throw new Error(data.error || ("HTTP " + r.status));
     saveStatus.textContent = "Gespeichert";
-    settingsLoaded = false;
+    settingsDirty = false;
+    settingsSignature = null;
     await refresh();
   } catch (e) {
     saveStatus.textContent = "Fehler: " + e;
+  } finally {
+    button.disabled = false;
   }
 });
 
 async function refresh() {
+  if (refreshing) return;
+  refreshing = true;
   try {
     const r = await fetch("api/status", {cache:"no-store"});
     if (!r.ok) throw new Error("HTTP " + r.status);
     render(await r.json());
   } catch (e) {
     document.getElementById("error").innerHTML = '<div class="error">Status konnte nicht geladen werden: '+esc(e)+'</div>';
+  } finally {
+    refreshing = false;
   }
 }
 refresh();
@@ -798,14 +853,17 @@ class IngressHandler(BaseHTTPRequestHandler):
 
         try:
             length = int(self.headers.get("Content-Length", "0"))
+            if not 0 <= length <= 65536:
+                raise AppError("Ungültige Größe der Einstellungsdaten.")
             raw = self.rfile.read(length).decode("utf-8")
             payload = json.loads(raw) if raw else {}
             if not isinstance(payload, dict):
                 raise AppError("Ungültige Einstellungsdaten.")
-            options = validated_options(payload)
-            save_app_options(options)
-            write_options_file(options)
-        except (ValueError, AppError) as err:
+            with OPTIONS_LOCK:
+                options = validated_options(payload)
+                save_app_options(options)
+                write_options_file(options)
+        except (ValueError, AppError, OSError) as err:
             self._send_json(400, {"ok": False, "error": str(err)})
             return
 
@@ -879,6 +937,7 @@ def main() -> None:
                     "friendly_name": "HA Geocoded Tracker Control",
                     "icon": "mdi:map-marker-radius",
                     "extra_trackers": sorted(extra_trackers),
+                    "geocoding_url": options["geocoding_url"],
                     "companion_status": STATUS.get("companion_status", "unknown"),
                     "required_companion_version": required_companion_version,
                 },
@@ -891,7 +950,9 @@ def main() -> None:
             }
             icloud_trackers, sensors = companion_sources(states)
             sources = find_trackers(states, extra_trackers, icloud_trackers)
-            candidates = extra_tracker_candidates(states, extra_trackers, icloud_trackers)
+            candidates = extra_tracker_candidates(
+                states, extra_trackers, icloud_trackers
+            )
             active_source_ids = {
                 str(source.get("entity_id"))
                 for source in sources

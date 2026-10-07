@@ -39,6 +39,7 @@ The App configuration offers:
 
 - additional GPS trackers selected individually in the Ingress interface
 - log level
+- a Nominatim-compatible reverse-geocoding endpoint (`geocoding_url`)
 
 Tracker scans run every 30 seconds. The companion ignores GPS movement below
 5 metres before requesting a new address.
@@ -59,6 +60,18 @@ Update/start the App, then restart Core once to activate this companion update.
 See [the setup audit](docs/companion-setup-audit.md) for the root cause, upstream
 references and verification limits. Run the offline regression suite with
 `python -m unittest discover -s tests -v`.
+
+Version **0.1.27** adds automatic geocoding recovery, accurate restoration and
+timestamps, safer installation/unload, and corrected Ingress settings. Update
+the App and restart Core once. See [the full audit](docs/addon-audit-0.1.27.md)
+for the confirmed faults, validation and compatibility checks. Install `aiohttp`
+before running the offline tests; it is already provided by Home Assistant Core.
+
+The public Nominatim endpoint is limited to four automatic requests per minute
+per installation and caches successful positions. For more traffic, configure
+a suitable Nominatim-compatible provider. Follow the
+[service usage policy](https://operations.osmfoundation.org/policies/nominatim/).
+Address data: [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
 
 ## Notes
 

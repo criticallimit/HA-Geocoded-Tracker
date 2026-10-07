@@ -49,3 +49,16 @@ For each active tracker, the system:
 The Ingress page shows the detected trackers, their generated sensors, current position information and the time of the last successful geocoding. It also allows additional GPS trackers to be selected.
 
 Coordinates are sent to the public OpenStreetMap Nominatim service for reverse geocoding. Home Assistant credentials are not sent to Nominatim.
+
+Version **0.1.27** needs one Core restart after updating/starting the App. It
+retries failed address lookups after 60 seconds, coalesces rapid position events,
+restores the coordinates of the last successful lookup separately, and displays
+the actual successful timestamp/error. Sensor IDs and names are preserved.
+
+The public endpoint caches results and processes at most four automatic requests
+per minute, shared by all trackers in this installation. Multiple moving devices
+may therefore wait longer for addresses. `geocoding_url` in App configuration
+can select another Nominatim-compatible `/reverse` endpoint without a software
+update. Follow the [Nominatim policy](https://operations.osmfoundation.org/policies/nominatim/);
+use an appropriate private/hosted service for substantial traffic. Address data:
+[© OpenStreetMap contributors](https://www.openstreetmap.org/copyright).

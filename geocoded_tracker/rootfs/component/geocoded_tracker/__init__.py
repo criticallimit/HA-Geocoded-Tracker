@@ -1,4 +1,5 @@
 """HA Geocoded Tracker companion integration."""
+
 from __future__ import annotations
 
 from functools import partial

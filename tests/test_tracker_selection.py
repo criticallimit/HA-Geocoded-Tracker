@@ -82,7 +82,9 @@ class EntityDouble:
         pass
 
     def async_on_remove(self, action):
-        pass
+        if not hasattr(self, "remove_callbacks"):
+            self.remove_callbacks = []
+        self.remove_callbacks.append(action)
 
     async def async_remove(self):
         self.removed = True
@@ -143,9 +145,13 @@ class SensorTests(unittest.IsolatedAsyncioTestCase):
             async_get_entry=self.config_entries.get
         )
         self.tasks = []
-        self.hass.async_create_task = lambda coroutine: self.tasks.append(
-            asyncio.create_task(coroutine)
-        )
+
+        def create_task(coroutine):
+            task = asyncio.create_task(coroutine)
+            self.tasks.append(task)
+            return task
+
+        self.hass.async_create_task = create_task
 
     async def test_real_icloud_tracker_needs_no_attribute_markers(self):
         self.hass.registry.entities["device_tracker.iphone_von_mo"] = entry(

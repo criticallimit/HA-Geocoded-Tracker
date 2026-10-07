@@ -1,10 +1,13 @@
 """Sensor platform for HA Geocoded Tracker."""
+
 from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from collections.abc import Callable
-from math import asin, cos, radians, sin, sqrt
+from datetime import UTC, datetime
+from math import asin, cos, isfinite, radians, sin, sqrt
 from typing import Any
 
 from homeassistant.components.sensor import SensorEntity
@@ -34,7 +37,8 @@ EARTH_RADIUS_METERS = 6_371_000.0
 
 def _as_float(value: Any) -> float | None:
     try:
-        return float(value)
+        number = float(value)
+        return number if isfinite(number) else None
     except (TypeError, ValueError):
         return None
 
@@ -45,14 +49,16 @@ def _distance_meters(lat1: float, lon1: float, lat2: float, lon2: float) -> floa
     dlat = radians(lat2 - lat1)
     dlon = radians(lon2 - lon1)
     a = sin(dlat / 2) ** 2 + cos(p1) * cos(p2) * sin(dlon / 2) ** 2
-    return 2 * EARTH_RADIUS_METERS * asin(sqrt(a))
+    return 2 * EARTH_RADIUS_METERS * asin(sqrt(min(1.0, max(0.0, a))))
 
 
 def _tracker_has_position(state: State) -> bool:
     return (
         state.entity_id.startswith("device_tracker.")
-        and _as_float(state.attributes.get("latitude")) is not None
-        and _as_float(state.attributes.get("longitude")) is not None
+        and (lat := _as_float(state.attributes.get("latitude"))) is not None
+        and (lon := _as_float(state.attributes.get("longitude"))) is not None
+        and -90 <= lat <= 90
+        and -180 <= lon <= 180
     )
 
 
@@ -65,7 +71,8 @@ def _icloud_trackers(hass: HomeAssistant) -> set[str]:
             continue
         config_entry = (
             hass.config_entries.async_get_entry(entry.config_entry_id)
-            if entry.config_entry_id else None
+            if entry.config_entry_id
+            else None
         )
         if entry.platform == "icloud" or (
             config_entry is not None and config_entry.domain == "icloud"
@@ -95,7 +102,9 @@ async def async_setup_entry(
         hass,
         async_add_entities,
         hass.data[DOMAIN][entry.entry_id]["geocoder"],
+        entry=entry,
     )
+    entry.async_on_unload(manager.async_stop)
     await manager.async_reconcile()
     entry.async_on_unload(
         async_track_state_change_event(
@@ -122,16 +131,32 @@ class TrackerEntityManager:
         hass: HomeAssistant,
         async_add_entities: AddEntitiesCallback,
         geocoder: NominatimGeocoder,
+        entry: ConfigEntry | None = None,
     ) -> None:
         self.hass = hass
         self._async_add_entities = async_add_entities
         self._geocoder = geocoder
+        self._entry = entry
         self._entities: dict[str, GeocodedTrackerSensor] = {}
         self._lock = asyncio.Lock()
+        self._stopped = False
+        self._reconcile_task: asyncio.Task | None = None
+        self._reconcile_pending = False
 
     async def async_reconcile(self) -> None:
         """Keep sensor entities aligned with the current tracker selection."""
         async with self._lock:
+            if self._stopped:
+                return
+            control = self.hass.states.get(CONTROL_ENTITY_ID)
+            url = control.attributes.get("geocoding_url") if control else None
+            if url and self._geocoder.configure(str(url)):
+                for entity in self._entities.values():
+                    entity._last_geocoded_coordinates = None
+                    entity._retry_after = 0.0
+                    current = self.hass.states.get(entity._source_entity_id)
+                    if current:
+                        entity._schedule_update(current)
             selected = _selected_trackers(self.hass)
 
             for source_id in list(self._entities):
@@ -152,6 +177,7 @@ class TrackerEntityManager:
                     source_id,
                     self._geocoder,
                     on_added=self.async_publish_sources,
+                    entry=self._entry,
                 )
                 self._entities[source_id] = entity
                 new_entities.append(entity)
@@ -164,6 +190,8 @@ class TrackerEntityManager:
     @callback
     def async_publish_sources(self) -> None:
         """Publish real source membership and registered sensor IDs to the App."""
+        if self._stopped:
+            return
         registry = er.async_get(self.hass)
         sensors = {}
         for source_id in _selected_trackers(self.hass):
@@ -185,14 +213,44 @@ class TrackerEntityManager:
 
     @callback
     def async_control_changed(self, event: Event) -> None:
-        self.hass.async_create_task(self.async_reconcile())
+        self._schedule_reconcile()
 
     @callback
     def async_tracker_changed(self, event: Event) -> None:
         source_id = str(event.data.get("entity_id") or "")
         if source_id in self._entities:
             return
-        self.hass.async_create_task(self.async_reconcile())
+        self._schedule_reconcile()
+
+    @callback
+    def _schedule_reconcile(self) -> None:
+        if self._stopped:
+            return
+        self._reconcile_pending = True
+        if self._reconcile_task is None or self._reconcile_task.done():
+            if self._entry:
+                self._reconcile_task = self._entry.async_create_task(
+                    self.hass,
+                    self._drain_reconcile(),
+                    "Reconcile geocoded trackers",
+                    eager_start=False,
+                )
+            else:
+                self._reconcile_task = self.hass.async_create_task(
+                    self._drain_reconcile()
+                )
+
+    async def _drain_reconcile(self) -> None:
+        while self._reconcile_pending and not self._stopped:
+            self._reconcile_pending = False
+            await self.async_reconcile()
+
+    @callback
+    def async_stop(self) -> None:
+        """Prevent queued work from recreating sensors after entry unload."""
+        self._stopped = True
+        if self._reconcile_task:
+            self._reconcile_task.cancel()
 
 
 class GeocodedTrackerSensor(SensorEntity, RestoreEntity):
@@ -208,11 +266,19 @@ class GeocodedTrackerSensor(SensorEntity, RestoreEntity):
         source_entity_id: str,
         geocoder: NominatimGeocoder,
         on_added: Callable[[], None] | None = None,
+        entry: ConfigEntry | None = None,
     ) -> None:
         self._source_entity_id = source_entity_id
+        self._entry = entry
         self._geocoder = geocoder
         self._on_added = on_added
         self._update_lock = asyncio.Lock()
+        self._update_task: asyncio.Task | None = None
+        self._pending_state: State | None = None
+        self._retry_handle: asyncio.TimerHandle | None = None
+        self._retry_after = 0.0
+        self._removed = False
+        self._geocoding_error: str | None = None
         source = hass.states.get(source_entity_id)
         source_name = (
             source.attributes.get("friendly_name")
@@ -233,11 +299,15 @@ class GeocodedTrackerSensor(SensorEntity, RestoreEntity):
 
     @property
     def available(self) -> bool:
-        return bool(self._attributes)
+        return self._value is not None and bool(self._attributes)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        return {**self._attributes, "source_entity_id": self._source_entity_id}
+        return {
+            **self._attributes,
+            "source_entity_id": self._source_entity_id,
+            "geocoding_error": self._geocoding_error,
+        }
 
     async def async_added_to_hass(self) -> None:
         """Attach to source device, restore state and listen for changes."""
@@ -286,17 +356,27 @@ class GeocodedTrackerSensor(SensorEntity, RestoreEntity):
                 "Thoroughfare",
                 "Time Zone",
                 "Zones",
+                "geocoded_coordinates",
+                "geocoding_provider_id",
+                "last_geocoded",
             }
             self._attributes = {
-                key: value
-                for key, value in last.attributes.items()
-                if key in allowed
+                key: value for key, value in last.attributes.items() if key in allowed
             }
-            location = self._attributes.get("Location")
+            location = self._attributes.get("geocoded_coordinates")
+            if self._attributes.get("geocoding_provider_id") != getattr(
+                self._geocoder, "provider_id", None
+            ):
+                location = None
             if isinstance(location, (list, tuple)) and len(location) >= 2:
                 lat = _as_float(location[0])
                 lon = _as_float(location[1])
-                if lat is not None and lon is not None:
+                if (
+                    lat is not None
+                    and lon is not None
+                    and -90 <= lat <= 90
+                    and -180 <= lon <= 180
+                ):
                     self._last_geocoded_coordinates = (lat, lon)
 
         self.async_on_remove(
@@ -307,22 +387,62 @@ class GeocodedTrackerSensor(SensorEntity, RestoreEntity):
             )
         )
 
+        self.async_on_remove(self._cancel_updates)
         current = self.hass.states.get(self._source_entity_id)
         if self._on_added:
             self._on_added()
         if current is not None:
-            self.hass.async_create_task(self._async_process_state(current))
+            self._schedule_update(current)
 
     @callback
     def _handle_source_change(self, event: Event) -> None:
         new_state = event.data.get("new_state")
         if new_state is not None:
-            self.hass.async_create_task(self._async_process_state(new_state))
+            self._schedule_update(new_state)
+
+    @callback
+    def _cancel_updates(self) -> None:
+        self._removed = True
+        if self._retry_handle:
+            self._retry_handle.cancel()
+            self._retry_handle = None
+        if self._update_task:
+            self._update_task.cancel()
+
+    @callback
+    def _schedule_update(self, state: State) -> None:
+        """Keep at most one request and the latest pending source state."""
+        if self._removed:
+            return
+        self._pending_state = state
+        if self._update_task is None or self._update_task.done():
+            if self._entry:
+                self._update_task = self._entry.async_create_background_task(
+                    self.hass,
+                    self._drain_updates(),
+                    f"Geocode {self._source_entity_id}",
+                    eager_start=False,
+                )
+            else:
+                self._update_task = self.hass.async_create_task(self._drain_updates())
+
+    async def _drain_updates(self) -> None:
+        while self._pending_state is not None and not self._removed:
+            state = self._pending_state
+            self._pending_state = None
+            await self._async_process_state(state)
+
+    @callback
+    def _retry_geocoding(self) -> None:
+        self._retry_handle = None
+        current = self.hass.states.get(self._source_entity_id)
+        if current is not None:
+            self._schedule_update(current)
 
     async def _async_process_state(self, state: State) -> None:
         lat = _as_float(state.attributes.get("latitude"))
         lon = _as_float(state.attributes.get("longitude"))
-        if lat is None or lon is None:
+        if lat is None or lon is None or not (-90 <= lat <= 90 and -180 <= lon <= 180):
             return
 
         async with self._update_lock:
@@ -344,11 +464,17 @@ class GeocodedTrackerSensor(SensorEntity, RestoreEntity):
                     >= GPS_JITTER_THRESHOLD_METERS
                 )
 
-            if should_geocode:
+            if should_geocode and time.monotonic() >= self._retry_after:
                 try:
                     payload = await self._geocoder.async_reverse(lat, lon)
                 except GeocoderError as err:
-                    _LOGGER.error(
+                    self._geocoding_error = str(err)
+                    self._retry_after = time.monotonic() + 60
+                    if self._retry_handle is None:
+                        self._retry_handle = asyncio.get_running_loop().call_later(
+                            60, self._retry_geocoding
+                        )
+                    _LOGGER.warning(
                         "Reverse geocoding failed for %s at %.7f, %.7f: %s",
                         self._source_entity_id,
                         lat,
@@ -356,16 +482,31 @@ class GeocodedTrackerSensor(SensorEntity, RestoreEntity):
                         err,
                     )
                 else:
+                    self._geocoding_error = None
+                    self._retry_after = 0.0
+                    if self._retry_handle:
+                        self._retry_handle.cancel()
+                        self._retry_handle = None
                     self._apply_result(state, lat, lon, payload)
                     self._last_geocoded_coordinates = (lat, lon)
+                    if self._pending_state and _tracker_has_position(
+                        self._pending_state
+                    ):
+                        latest = self._pending_state
+                        self._attributes["Location"] = [
+                            _as_float(latest.attributes["latitude"]),
+                            _as_float(latest.attributes["longitude"]),
+                        ]
+                        self._attributes["Zones"] = self._zone_names(latest)
+                        self._value = self._state_value()
 
             self.async_write_ha_state()
 
     def _state_value(self) -> str:
         zones = self._attributes.get("Zones")
         if isinstance(zones, list) and zones:
-            return str(zones[0])
-        return str(self._attributes.get("Name") or "N/A")
+            return str(zones[0])[:255]
+        return str(self._attributes.get("Name") or "N/A")[:255]
 
     def _apply_result(
         self,
@@ -387,7 +528,9 @@ class GeocodedTrackerSensor(SensorEntity, RestoreEntity):
         if thoroughfare:
             name = f"{thoroughfare} {house}" if house else str(thoroughfare)
         else:
-            name = str(payload.get("display_name") or "").split(",", 1)[0].strip() or "N/A"
+            name = (
+                str(payload.get("display_name") or "").split(",", 1)[0].strip() or "N/A"
+            )
 
         locality = (
             address.get("city")
@@ -413,6 +556,9 @@ class GeocodedTrackerSensor(SensorEntity, RestoreEntity):
             "ISO Country Code": str(address.get("country_code") or "N/A").upper(),
             "Locality": locality,
             "Location": [lat, lon],
+            "geocoded_coordinates": [lat, lon],
+            "geocoding_provider_id": getattr(self._geocoder, "provider_id", None),
+            "last_geocoded": datetime.now(UTC).isoformat(),
             "Name": name,
             "Ocean": "N/A",
             "Postal Code": address.get("postcode") or "N/A",
@@ -430,6 +576,16 @@ class GeocodedTrackerSensor(SensorEntity, RestoreEntity):
     def _zone_names(self, state: State) -> list[str]:
         zones = state.attributes.get("in_zones")
         if not isinstance(zones, (list, tuple)):
+            # Native device trackers report the active zone as their state.
+            if state.state == "home":
+                home = self.hass.states.get("zone.home")
+                return (
+                    [str(home.attributes.get("friendly_name") or "Home")]
+                    if home
+                    else ["Home"]
+                )
+            if state.state not in ("not_home", "unknown", "unavailable", ""):
+                return [state.state]
             return []
         names: list[str] = []
         for zone_id in zones:
