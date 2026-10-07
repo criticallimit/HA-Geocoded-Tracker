@@ -24,11 +24,13 @@ CORE_API = "http://supervisor/core/api"
 SUPERVISOR_API = "http://supervisor"
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/reverse"
 USER_AGENT = (
-    "HA-Geocoded-Tracker/0.1.5 "
+    "HA-Geocoded-Tracker/0.1.6 "
     "(https://github.com/criticallimit/HA-Geocoded-Tracker)"
 )
 EARTH_RADIUS_METERS = 6_371_000.0
 NOMINATIM_MIN_INTERVAL = 1.1
+TRACKER_SCAN_INTERVAL_SECONDS = 30
+GPS_JITTER_THRESHOLD_METERS = 5.0
 
 LOG = logging.getLogger("geocoded_tracker")
 
@@ -47,8 +49,6 @@ class AppError(Exception):
 def load_options() -> dict[str, Any]:
     """Load Supervisor app options."""
     defaults = {
-        "min_distance": 25,
-        "scan_interval": 30,
         "include_all_gps_trackers": False,
         "log_level": "info",
     }
@@ -520,24 +520,11 @@ def status_snapshot() -> dict[str, Any]:
 
 def validated_options(payload: dict[str, Any]) -> dict[str, Any]:
     """Validate options submitted from the Ingress UI."""
-    try:
-        min_distance = int(payload.get("min_distance", 25))
-        scan_interval = int(payload.get("scan_interval", 30))
-    except (TypeError, ValueError) as err:
-        raise AppError("Mindestbewegung und Prüfintervall müssen Zahlen sein.") from err
-
-    if not 0 <= min_distance <= 1000:
-        raise AppError("Mindestbewegung muss zwischen 0 und 1000 m liegen.")
-    if not 10 <= scan_interval <= 3600:
-        raise AppError("Prüfintervall muss zwischen 10 und 3600 Sekunden liegen.")
-
     log_level = str(payload.get("log_level", "info")).lower()
     if log_level not in {"debug", "info", "warning", "error"}:
         raise AppError("Ungültiger Log-Level.")
 
     return {
-        "min_distance": min_distance,
-        "scan_interval": scan_interval,
         "include_all_gps_trackers": bool(payload.get("include_all_gps_trackers", False)),
         "log_level": log_level,
     }
@@ -633,16 +620,6 @@ h1 { font-size: 25px; margin: 0 0 5px; font-weight: 600; }
   <h2>Einstellungen</h2>
   <div class="settings-grid">
     <div class="field">
-      <label for="minDistance">Mindestbewegung</label>
-      <input id="minDistance" type="number" min="0" max="1000" step="5">
-      <span class="subtitle">Meter bis zur nächsten Adressabfrage</span>
-    </div>
-    <div class="field">
-      <label for="scanInterval">Prüfintervall</label>
-      <input id="scanInterval" type="number" min="10" max="3600" step="1">
-      <span class="subtitle">Sekunden zwischen Tracker-Prüfungen</span>
-    </div>
-    <div class="field">
       <label for="logLevel">Log-Level</label>
       <select id="logLevel">
         <option value="debug">Debug</option>
@@ -685,8 +662,6 @@ function render(data) {
   const trackers = Object.values(data.trackers || {});
   appSlug = data.app_slug || appSlug;
   if (!settingsLoaded && data.options) {
-    document.getElementById("minDistance").value = data.options.min_distance ?? 25;
-    document.getElementById("scanInterval").value = data.options.scan_interval ?? 30;
     document.getElementById("includeAll").checked = !!data.options.include_all_gps_trackers;
     document.getElementById("logLevel").value = data.options.log_level || "info";
     settingsLoaded = true;
@@ -731,8 +706,6 @@ document.getElementById("saveSettings").addEventListener("click", async () => {
   const saveStatus = document.getElementById("saveStatus");
   saveStatus.textContent = "Speichere …";
   const payload = {
-    min_distance: Number(document.getElementById("minDistance").value),
-    scan_interval: Number(document.getElementById("scanInterval").value),
     include_all_gps_trackers: document.getElementById("includeAll").checked,
     log_level: document.getElementById("logLevel").value
   };
@@ -841,8 +814,6 @@ def main() -> None:
     options = load_options()
     setup_logging(str(options.get("log_level", "info")))
 
-    min_distance = float(options.get("min_distance", 25))
-    scan_interval = max(10, int(options.get("scan_interval", 30)))
     include_all = bool(options.get("include_all_gps_trackers", False))
 
     cache = load_cache()
@@ -850,17 +821,15 @@ def main() -> None:
     start_ingress_server()
 
     LOG.info(
-        "Starting HA Geocoded Tracker (minimum movement %.0f m, scan interval %d s)",
-        min_distance,
-        scan_interval,
+        "Starting HA Geocoded Tracker (scan interval %d s, GPS jitter threshold %.1f m)",
+        TRACKER_SCAN_INTERVAL_SECONDS,
+        GPS_JITTER_THRESHOLD_METERS,
     )
 
     ha_config: dict[str, Any] = {}
     while True:
         try:
             options = load_options()
-            min_distance = float(options.get("min_distance", 25))
-            scan_interval = max(10, int(options.get("scan_interval", 30)))
             include_all = bool(options.get("include_all_gps_trackers", False))
             LOG.setLevel(getattr(logging, str(options.get("log_level", "info")).upper(), logging.INFO))
 
@@ -918,7 +887,7 @@ def main() -> None:
                 if not needs_geocode:
                     needs_geocode = (
                         distance_meters(last_lat, last_lon, latitude, longitude)
-                        >= min_distance
+                        >= GPS_JITTER_THRESHOLD_METERS
                     )
 
                 if needs_geocode:
@@ -996,7 +965,7 @@ def main() -> None:
             LOG.exception("Unexpected error")
             set_ingress_error(f"Unexpected error: {err}")
 
-        time.sleep(scan_interval)
+        time.sleep(TRACKER_SCAN_INTERVAL_SECONDS)
 
 
 if __name__ == "__main__":
