@@ -1,5 +1,32 @@
 # Companion setup audit (2026-10-07)
 
+## Follow-up: missing restart Repair after an App update (0.1.26)
+
+The control-state listener in `__init__.py` used an undecorated lambda wrapping
+the decorated `_handle_control_change`. Core classifies the outer callable:
+an undecorated synchronous lambda is an executor job, even if it calls a
+`@callback` function internally. Therefore update-time Repair creation/deletion
+ran outside the Core event-loop thread. Setup-time synchronization ran directly
+on the loop, which could mask this defect during initial checks.
+
+The listener now uses `functools.partial` around the decorated callback. Core
+unwraps partials for job classification and dispatches it on the event loop.
+See [Core job classification](https://github.com/home-assistant/core/blob/2026.9.4/homeassistant/core.py)
+and [issue-registry async/thread-safe APIs](https://github.com/home-assistant/core/blob/2026.9.4/homeassistant/helpers/issue_registry.py).
+
+Three additional regressions cover update-time issue creation and removal,
+an already pending update at setup, and a matching loaded version. The previous
+lambda fails the update regression's thread guard; the corrected listener passes.
+All 27 offline tests pass. Actual issue visibility still needs checking on the
+user's Core; these tests use HA boundary doubles.
+
+Update/start App 0.1.26 and restart Core once manually to load the corrected
+listener. The old running Companion cannot acquire this fix merely by copying
+new files. Subsequent companion-version updates should create a fixable warning
+under **Settings → System → Repairs** once the App posts the required version
+(normally on its next 30-second scan). An unloaded companion cannot create
+Repairs, so Ingress provides the first-install/unloaded restart hint separately.
+
 ## Follow-up: unloaded address sensor and iCloud selection (0.1.25)
 
 The user supplied a state screenshot of `sensor.iphone_von_mo_geocoded_location`

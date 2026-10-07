@@ -1,6 +1,8 @@
 """HA Geocoded Tracker companion integration."""
 from __future__ import annotations
 
+from functools import partial
+
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import Event, HomeAssistant, callback
@@ -76,7 +78,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         async_track_state_change_event(
             hass,
             [CONTROL_ENTITY_ID],
-            lambda event: _handle_control_change(event, hass),
+            partial(_handle_control_change, hass=hass),
         )
     )
     _sync_restart_issue(hass)

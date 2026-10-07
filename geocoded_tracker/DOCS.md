@@ -27,6 +27,12 @@ App. It replaces attribute-based iCloud detection and reports the actual
 registered address sensor ID. Ingress marks `restored: true` placeholders as
 not loaded, separately from a running sensor which has not received an address.
 
+Version **0.1.26** fixes update-time restart Repairs. Update/start the App and
+restart Core once manually to load this fix. Subsequent companion updates show
+**Restart required** under **Settings → System → Repairs** when the previous
+companion is loaded. The App checks every 30 seconds. When no companion is
+loaded yet, use the restart hint in Ingress.
+
 For each active tracker, the system:
 
 - reads the current latitude and longitude from Home Assistant,
