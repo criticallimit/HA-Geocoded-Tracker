@@ -15,8 +15,9 @@ For every detected tracker, the app:
 1. Reads latitude and longitude.
 2. Reverse-geocodes the position through OpenStreetMap Nominatim.
 3. Creates or updates a Home Assistant sensor.
-4. Reuses the previous address until the tracker moves farther than the configured minimum distance.
-5. Keeps the last valid geocoded result when Nominatim is temporarily unavailable.
+4. Reuses the previous address while coordinates only drift within a small fixed GPS-jitter guard.
+5. Requests a new address when the tracker position really changes.
+6. Keeps the last valid geocoded result when Nominatim is temporarily unavailable.
 
 A tracker named:
 
@@ -55,28 +56,6 @@ It also uses `mdi:map` and a friendly name ending in `Geocoded Location`.
 
 ## Configuration
 
-### `min_distance`
-
-Minimum movement in metres before a new reverse-geocoding request is made.
-
-Default:
-
-```yaml
-min_distance: 25
-```
-
-### `scan_interval`
-
-How often the app checks Home Assistant for changed tracker positions.
-
-This does **not** mean Nominatim is called every scan. A geocoding request is only made when a tracker has moved far enough.
-
-Default:
-
-```yaml
-scan_interval: 30
-```
-
 ### `include_all_gps_trackers`
 
 By default the app uses an iCloud-specific attribute signature. Enable this option to process every `device_tracker` that currently exposes latitude and longitude.
@@ -98,6 +77,8 @@ warning
 error
 ```
 
+The app checks Home Assistant internally every 30 seconds. Reverse geocoding is only triggered after a coordinate change greater than the fixed 5 m GPS-jitter guard.
+
 ## Existing YAML sensors
 
 Do not run an old REST/template implementation with the same target entity IDs at the same time. Remove the old geocoding REST/template sensors once this app is working.
@@ -108,4 +89,4 @@ Coordinates are sent to the public OpenStreetMap Nominatim reverse-geocoding ser
 
 ## Nominatim usage
 
-The app serializes requests and waits at least 1.1 seconds between Nominatim requests. It also caches results and only requests a new address after the configured movement threshold is exceeded.
+The app serializes requests and waits at least 1.1 seconds between Nominatim requests. It also caches results and only requests a new address after the tracker position changes beyond the fixed 5 m GPS-jitter guard.
