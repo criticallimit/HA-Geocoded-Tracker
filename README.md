@@ -24,7 +24,7 @@ because the integration manifest and loaded Python code have changed.
 
 ## What it does
 
-The app automatically searches Home Assistant for iCloud-style `device_tracker` entities with latitude and longitude. It reverse-geocodes their positions through OpenStreetMap Nominatim and creates sensors such as:
+The companion automatically selects `device_tracker` entities owned by Home Assistant's `icloud` integration. It uses the entity/config-entry registries, so other trackers belonging to the same iPhone are not automatically selected. Once coordinates are available, it reverse-geocodes their positions through OpenStreetMap Nominatim and creates sensors such as:
 
 ```text
 sensor.iphone_von_dirk_geocoded_location
@@ -50,6 +50,11 @@ Entry state, restart requirement and API errors. A Supervisor discovery UUID
 means that Supervisor accepted the message; it does not prove that Core loaded
 the integration. A Core restart is acknowledged only when the Config Entry is
 `loaded` and the running companion reports the required version.
+
+From **0.1.25**, Ingress reads the actual registered address-sensor ID reported
+by the companion, including renamed or suffixed IDs. It distinguishes an active
+sensor waiting for an address from an unloaded `restored: true` placeholder.
+Update/start the App, then restart Core once to activate this companion update.
 
 See [the setup audit](docs/companion-setup-audit.md) for the root cause, upstream
 references and verification limits. Run the offline regression suite with

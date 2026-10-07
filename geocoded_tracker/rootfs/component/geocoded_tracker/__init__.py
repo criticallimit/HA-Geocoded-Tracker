@@ -67,7 +67,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     # This state belongs to the running Core process; a file survives restarts
     # and cannot prove that the integration is currently active.
-    hass.states.async_set(RUNTIME_ENTITY_ID, "loaded", {"version": VERSION})
+    runtime = hass.states.get(RUNTIME_ENTITY_ID)
+    attributes = dict(runtime.attributes) if runtime else {}
+    attributes["version"] = VERSION
+    hass.states.async_set(RUNTIME_ENTITY_ID, "loaded", attributes)
 
     entry.async_on_unload(
         async_track_state_change_event(

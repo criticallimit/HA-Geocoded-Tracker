@@ -342,28 +342,32 @@ def tracker_has_position(state: dict[str, Any]) -> bool:
     )
 
 
-def looks_like_icloud_tracker(state: dict[str, Any]) -> bool:
-    """Detect the iCloud position tracker shape used by Home Assistant."""
-    if not tracker_has_position(state):
-        return False
-
-    attrs = state.get("attributes") or {}
-    if attrs.get("tracking_type") != "position":
-        return False
-
-    icloud_markers = {
-        "account_fetch_interval",
-        "device_status",
-        "owner_fullname",
-        "battery_status",
-        "low_power_mode",
-    }
-    return len(icloud_markers.intersection(attrs)) >= 2
+def companion_sources(
+    states: list[dict[str, Any]],
+) -> tuple[set[str], dict[str, str]]:
+    """Use source membership and entity IDs resolved by Core's registries."""
+    runtime = next(
+        (state for state in states if state.get("entity_id") == RUNTIME_ENTITY_ID),
+        {},
+    )
+    if runtime.get("state") != "loaded":
+        return set(), {}
+    attributes = runtime.get("attributes") or {}
+    trackers = attributes.get("icloud_trackers", [])
+    sensors = attributes.get("sensors", {})
+    return (
+        {item for item in trackers if isinstance(item, str)}
+        if isinstance(trackers, list) else set(),
+        {key: value for key, value in sensors.items()
+         if isinstance(key, str) and isinstance(value, str)}
+        if isinstance(sensors, dict) else {},
+    )
 
 
 def find_trackers(
     states: list[dict[str, Any]],
     extra_trackers: set[str],
+    icloud_trackers: set[str],
 ) -> list[dict[str, Any]]:
     """Find automatic iCloud trackers plus explicitly selected GPS trackers."""
     result: list[dict[str, Any]] = []
@@ -373,7 +377,7 @@ def find_trackers(
         entity_id = str(state.get("entity_id") or "")
         if not tracker_has_position(state):
             continue
-        if looks_like_icloud_tracker(state) or entity_id in extra_trackers:
+        if entity_id in icloud_trackers or entity_id in extra_trackers:
             if entity_id not in seen:
                 result.append(state)
                 seen.add(entity_id)
@@ -384,13 +388,14 @@ def find_trackers(
 def extra_tracker_candidates(
     states: list[dict[str, Any]],
     selected: set[str],
+    icloud_trackers: set[str],
 ) -> list[dict[str, Any]]:
     """Return non-iCloud GPS trackers available for optional selection."""
     candidates: list[dict[str, Any]] = []
     present_ids: set[str] = set()
 
     for state in states:
-        if not tracker_has_position(state) or looks_like_icloud_tracker(state):
+        if not tracker_has_position(state) or state.get("entity_id") in icloud_trackers:
             continue
 
         entity_id = str(state.get("entity_id") or "")
@@ -422,7 +427,7 @@ def extra_tracker_candidates(
 def update_ingress_status(
     source: dict[str, Any],
     target: dict[str, Any] | None,
-    target_id: str,
+    target_id: str | None,
 ) -> None:
     """Update the Ingress overview from the real companion sensor state."""
     source_attrs = source.get("attributes") or {}
@@ -435,8 +440,14 @@ def update_ingress_status(
         "source_entity_id": source_id,
         "source_name": str(source_attrs.get("friendly_name") or source_id),
         "target_entity_id": target_id,
-        "target_name": str(target_attrs.get("friendly_name") or target_id),
+        "target_name": str(target_attrs.get("friendly_name") or target_id or "—"),
         "sensor_state": str((target or {}).get("state") or "—"),
+        "sensor_status": (
+            "Noch nicht angelegt" if target is None else
+            "Nicht geladen (wiederhergestellt)" if target_attrs.get("restored") else
+            "Aktiv, noch ohne Adresse" if target.get("state") == "unavailable" else
+            "Aktiv"
+        ),
         "latitude": source_attrs.get("latitude"),
         "longitude": source_attrs.get("longitude"),
         "gps_accuracy": source_attrs.get("gps_accuracy"),
@@ -689,6 +700,7 @@ function render(data) {
       '<div class="rows">'+
       row("Erzeugter Sensor", t.target_entity_id, "sensor")+
       row("Sensorzustand", t.sensor_state)+
+      row("Sensorstatus", t.sensor_status)+
       row("Adresse", t.name)+
       row("Straße", t.thoroughfare)+
       row("Hausnummer", t.house_number)+
@@ -877,8 +889,9 @@ def main() -> None:
                 for state in states
                 if state.get("entity_id")
             }
-            sources = find_trackers(states, extra_trackers)
-            candidates = extra_tracker_candidates(states, extra_trackers)
+            icloud_trackers, sensors = companion_sources(states)
+            sources = find_trackers(states, extra_trackers, icloud_trackers)
+            candidates = extra_tracker_candidates(states, extra_trackers, icloud_trackers)
             active_source_ids = {
                 str(source.get("entity_id"))
                 for source in sources
@@ -898,8 +911,7 @@ def main() -> None:
 
             for source in sources:
                 source_id = str(source.get("entity_id") or "")
-                source_object_id = source_id.split(".", 1)[-1]
-                target_id = f"sensor.{source_object_id}_geocoded_location"
+                target_id = sensors.get(source_id)
                 update_ingress_status(
                     source,
                     state_by_id.get(target_id),

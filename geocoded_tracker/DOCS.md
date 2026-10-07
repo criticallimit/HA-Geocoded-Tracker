@@ -2,7 +2,10 @@
 
 HA Geocoded Tracker creates Companion-style **Geocoded Location** sensors from GPS-based Home Assistant `device_tracker` entities.
 
-Compatible iCloud trackers are detected automatically. Additional GPS trackers can be selected individually in the Ingress web interface.
+Trackers owned by the `icloud` integration are detected automatically through
+Home Assistant's entity/config-entry registries. Other trackers from the same
+iPhone are not automatically selected. Additional GPS trackers can be selected
+individually in the Ingress web interface.
 
 The App includes a small Home Assistant companion integration. This companion integration creates the geocoded sensors as real Home Assistant entities and assigns each sensor to the same Home Assistant device as its source `device_tracker`. This makes the generated sensor appear directly on the corresponding iCloud device page.
 
@@ -18,6 +21,11 @@ only confirms Supervisor acceptance. The restart hint remains until Core reports
 a loaded Config Entry and the running companion reports the required version.
 This hint also works on first installation, before the companion can create a
 Repair. API failures are shown as diagnostic errors, not as missing entries.
+
+Version **0.1.25** also requires one Core restart after updating/starting the
+App. It replaces attribute-based iCloud detection and reports the actual
+registered address sensor ID. Ingress marks `restored: true` placeholders as
+not loaded, separately from a running sensor which has not received an address.
 
 For each active tracker, the system:
 

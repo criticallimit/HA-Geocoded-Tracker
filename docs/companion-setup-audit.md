@@ -1,5 +1,39 @@
 # Companion setup audit (2026-10-07)
 
+## Follow-up: unloaded address sensor and iCloud selection (0.1.25)
+
+The user supplied a state screenshot of `sensor.iphone_von_mo_geocoded_location`
+showing `unavailable` and `restored: true`, with no address attributes. Core's
+[entity restore mechanism](https://github.com/home-assistant/core/blob/2026.9.4/homeassistant/helpers/entity_registry.py)
+writes this placeholder when a registered enabled entity has no active state at
+startup. It is not evidence of a failed Nominatim request. The screenshots
+identify the source tracker but do not expose its integration registry record
+or full state attributes, so the exact installation-specific trigger remains
+unobserved.
+
+The old selector required `tracking_type: position` and two iCloud-like state
+attributes, and excluded trackers without coordinates. This can skip a genuine
+iCloud tracker during setup or drop it during a transient state. A regression
+reproduces an unloaded placeholder with a real iCloud registry entry, valid GPS
+coordinates and absent attribute markers. The corrected selector uses entity
+platform/config-entry ownership (`icloud`), excludes disabled entries and
+retains membership through missing/temporary state attributes. Sensors are
+created when coordinates are available. Explicit extra-tracker selection is
+preserved. Other integrations tracking the same phone are not auto-selected.
+
+The companion now publishes registered iCloud source IDs and an address-sensor
+map through its live runtime state. The App consumes this map instead of
+guessing IDs, and shows an explicit unloaded/restored status. Sensor IDs chosen
+by Home Assistant or the user are preserved; they are no longer forcibly renamed
+from `async_added_to_hass`. Each active sensor exposes `source_entity_id`.
+Both App and companion are 0.1.25; update/start the App, then restart Core once.
+
+The suite now has 24 passing offline tests. New cases cover multiple trackers
+of one phone, disabled/non-tracker entries, marker-free iCloud ownership,
+explicit extras, placeholder takeover and geocoding, temporary missing GPS,
+registered sensor suffixes/renames and the displayed restored status. The
+boundary doubles do not replace verification on the user's running Core.
+
 Baseline: `main` at `d4a33e8`. All repository source files were inspected.
 No access to the affected Home Assistant installation or its logs was available.
 

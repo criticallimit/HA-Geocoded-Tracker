@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Callable
 from math import asin, cos, radians, sin, sqrt
 from typing import Any
 
@@ -22,6 +23,8 @@ from .const import (
     CONTROL_ENTITY_ID,
     DOMAIN,
     GPS_JITTER_THRESHOLD_METERS,
+    RUNTIME_ENTITY_ID,
+    VERSION,
 )
 from .geocoder import GeocoderError, NominatimGeocoder
 
@@ -53,32 +56,31 @@ def _tracker_has_position(state: State) -> bool:
     )
 
 
-def _looks_like_icloud(state: State) -> bool:
-    if not _tracker_has_position(state):
-        return False
-    if state.attributes.get("tracking_type") != "position":
-        return False
-    markers = {
-        "account_fetch_interval",
-        "device_status",
-        "owner_fullname",
-        "battery_status",
-        "low_power_mode",
-    }
-    return len(markers.intersection(state.attributes)) >= 2
+def _icloud_trackers(hass: HomeAssistant) -> set[str]:
+    """Identify iCloud trackers by their owning integration, not attributes."""
+    registry = er.async_get(hass)
+    result: set[str] = set()
+    for entry in registry.entities.values():
+        if not entry.entity_id.startswith("device_tracker.") or entry.disabled_by:
+            continue
+        config_entry = (
+            hass.config_entries.async_get_entry(entry.config_entry_id)
+            if entry.config_entry_id else None
+        )
+        if entry.platform == "icloud" or (
+            config_entry is not None and config_entry.domain == "icloud"
+        ):
+            result.add(entry.entity_id)
+    return result
 
 
 def _selected_trackers(hass: HomeAssistant) -> set[str]:
-    selected: set[str] = set()
+    selected = _icloud_trackers(hass)
     control = hass.states.get(CONTROL_ENTITY_ID)
     if control is not None:
         extras = control.attributes.get("extra_trackers", [])
         if isinstance(extras, (list, tuple)):
             selected.update(str(item) for item in extras)
-
-    for state in hass.states.async_all("device_tracker"):
-        if _looks_like_icloud(state):
-            selected.add(state.entity_id)
 
     return selected
 
@@ -149,12 +151,37 @@ class TrackerEntityManager:
                     self.hass,
                     source_id,
                     self._geocoder,
+                    on_added=self.async_publish_sources,
                 )
                 self._entities[source_id] = entity
                 new_entities.append(entity)
 
             if new_entities:
                 self._async_add_entities(new_entities)
+
+            self.async_publish_sources()
+
+    @callback
+    def async_publish_sources(self) -> None:
+        """Publish real source membership and registered sensor IDs to the App."""
+        registry = er.async_get(self.hass)
+        sensors = {}
+        for source_id in _selected_trackers(self.hass):
+            entity_id = registry.async_get_entity_id(
+                "sensor", DOMAIN, f"{source_id}_geocoded_location"
+            )
+            if entity_id:
+                sensors[source_id] = entity_id
+        runtime = self.hass.states.get(RUNTIME_ENTITY_ID)
+        self.hass.states.async_set(
+            RUNTIME_ENTITY_ID,
+            runtime.state if runtime else "starting",
+            {
+                "version": VERSION,
+                "icloud_trackers": sorted(_icloud_trackers(self.hass)),
+                "sensors": sensors,
+            },
+        )
 
     @callback
     def async_control_changed(self, event: Event) -> None:
@@ -180,9 +207,11 @@ class GeocodedTrackerSensor(SensorEntity, RestoreEntity):
         hass: HomeAssistant,
         source_entity_id: str,
         geocoder: NominatimGeocoder,
+        on_added: Callable[[], None] | None = None,
     ) -> None:
         self._source_entity_id = source_entity_id
         self._geocoder = geocoder
+        self._on_added = on_added
         self._update_lock = asyncio.Lock()
         source = hass.states.get(source_entity_id)
         source_name = (
@@ -191,7 +220,6 @@ class GeocodedTrackerSensor(SensorEntity, RestoreEntity):
             else source_entity_id.split(".", 1)[-1]
         )
         source_object_id = source_entity_id.split(".", 1)[-1]
-        self._desired_entity_id = f"sensor.{source_object_id}_geocoded_location"
         self._attr_name = f"{source_name} Geocoded Location"
         self._attr_suggested_object_id = f"{source_object_id}_geocoded_location"
         self._attr_unique_id = f"{source_entity_id}_geocoded_location"
@@ -209,7 +237,7 @@ class GeocodedTrackerSensor(SensorEntity, RestoreEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        return self._attributes
+        return {**self._attributes, "source_entity_id": self._source_entity_id}
 
     async def async_added_to_hass(self) -> None:
         """Attach to source device, restore state and listen for changes."""
@@ -219,24 +247,6 @@ class GeocodedTrackerSensor(SensorEntity, RestoreEntity):
         source_entry = registry.async_get(self._source_entity_id)
         own_entry = registry.async_get(self.entity_id)
 
-        if (
-            own_entry is not None
-            and own_entry.entity_id != self._desired_entity_id
-            and registry.async_get(self._desired_entity_id) is None
-        ):
-            try:
-                own_entry = registry.async_update_entity(
-                    own_entry.entity_id,
-                    new_entity_id=self._desired_entity_id,
-                )
-                self.entity_id = own_entry.entity_id
-            except ValueError as err:
-                _LOGGER.warning(
-                    "Could not rename %s to %s: %s",
-                    own_entry.entity_id,
-                    self._desired_entity_id,
-                    err,
-                )
         if (
             source_entry is not None
             and source_entry.device_id
@@ -298,6 +308,8 @@ class GeocodedTrackerSensor(SensorEntity, RestoreEntity):
         )
 
         current = self.hass.states.get(self._source_entity_id)
+        if self._on_added:
+            self._on_added()
         if current is not None:
             self.hass.async_create_task(self._async_process_state(current))
 
