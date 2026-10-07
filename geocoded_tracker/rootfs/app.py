@@ -24,7 +24,7 @@ CORE_API = "http://supervisor/core/api"
 SUPERVISOR_API = "http://supervisor"
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/reverse"
 USER_AGENT = (
-    "HA-Geocoded-Tracker/0.1.11 "
+    "HA-Geocoded-Tracker/0.1.12 "
     "(https://github.com/criticallimit/HA-Geocoded-Tracker)"
 )
 EARTH_RADIUS_METERS = 6_371_000.0
@@ -40,6 +40,7 @@ STATUS: dict[str, Any] = {
     "available_extra_trackers": [],
     "last_scan": None,
     "error": None,
+    "companion_status": "unknown",
 }
 
 
@@ -182,6 +183,46 @@ def save_app_options(options: dict[str, Any]) -> None:
         headers=core_headers(),
         payload={"options": options},
     )
+
+
+def ensure_companion_integration() -> bool:
+    """Try to create the companion config entry after Home Assistant loaded it."""
+    try:
+        result = request_json(
+            f"{CORE_API}/config/config_entries/flow",
+            method="POST",
+            headers=core_headers(),
+            payload={
+                "handler": "geocoded_tracker",
+                "show_advanced_options": False,
+            },
+        )
+    except AppError as err:
+        LOG.info(
+            "Companion integration is not active yet; a Home Assistant Core "
+            "restart is required after the app update: %s",
+            err,
+        )
+        with STATUS_LOCK:
+            STATUS["companion_status"] = "restart_required"
+        return False
+
+    if isinstance(result, dict):
+        result_type = str(result.get("type") or "")
+        reason = str(result.get("reason") or "")
+        if result_type == "abort" and reason == "single_instance_allowed":
+            with STATUS_LOCK:
+                STATUS["companion_status"] = "active"
+            return True
+        if result_type == "create_entry":
+            with STATUS_LOCK:
+                STATUS["companion_status"] = "active"
+            LOG.info("Companion integration configured automatically")
+            return True
+
+    with STATUS_LOCK:
+        STATUS["companion_status"] = "active"
+    return True
 
 
 def set_state(entity_id: str, state: str, attributes: dict[str, Any]) -> None:
@@ -925,6 +966,7 @@ def main() -> None:
     )
 
     ha_config: dict[str, Any] = {}
+    companion_checked = False
     while True:
         try:
             options = load_options()
@@ -937,10 +979,23 @@ def main() -> None:
 
             if not ha_config:
                 ha_config = get_ha_config()
+
+            if not companion_checked:
+                companion_checked = ensure_companion_integration()
             time_zone = str(ha_config.get("time_zone") or "Europe/Berlin")
             language = str(ha_config.get("language") or "de")
 
             states = get_states()
+            set_state(
+                "sensor.ha_geocoded_tracker_control",
+                "ready",
+                {
+                    "friendly_name": "HA Geocoded Tracker Control",
+                    "icon": "mdi:map-marker-radius",
+                    "extra_trackers": sorted(extra_trackers),
+                    "companion_status": STATUS.get("companion_status", "unknown"),
+                },
+            )
             state_by_id = {
                 str(state.get("entity_id")): state
                 for state in states
@@ -1041,11 +1096,6 @@ def main() -> None:
                     sensor_state = sensor_state_from_attributes(sensor_attributes)
                     per_tracker["sensor_state"] = sensor_state
                     per_tracker["attributes"] = sensor_attributes
-
-                try:
-                    set_state(target_id, sensor_state, sensor_attributes)
-                except AppError as err:
-                    LOG.error("Failed to publish %s: %s", target_id, err)
 
                 update_ingress_status(
                     source,
