@@ -1,4 +1,6 @@
-#!/usr/bin/env sh
+#!/bin/sh
 set -eu
 
-exec python3 /app.py
+# Home Assistant Supervisor environment variables, including SUPERVISOR_TOKEN,
+# are injected by the base image's with-contenv helper.
+exec /usr/bin/with-contenv python3 /app.py
