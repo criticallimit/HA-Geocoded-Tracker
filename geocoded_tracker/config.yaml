@@ -1,7 +1,7 @@
 name: "HA Geocoded Tracker"
-version: "0.1.27"
+version: "0.1.28"
 slug: "geocoded_tracker"
-description: "Creates geocoded location sensors automatically from iCloud GPS device trackers"
+description: "Zeigt die Standorte deiner iCloud-Geräte als Adresse oder Zonenname."
 url: "https://github.com/criticallimit/HA-Geocoded-Tracker"
 arch:
   - aarch64

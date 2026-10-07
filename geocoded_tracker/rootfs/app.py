@@ -598,6 +598,9 @@ h1 { font-size: 25px; margin: 0 0 5px; font-weight: 600; }
 .badge { display:inline-block; padding:3px 8px; border-radius:999px; background:rgba(102,187,106,.14); color:var(--ok); font-size:12px; }
 .empty, .error { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:20px; color:var(--muted); }
 .settings { margin:0 0 18px; padding:18px; background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+.setup-notice { margin-bottom:18px; padding:18px; border:1px solid #a17d28; border-radius:12px; background:rgba(255,193,7,.08); }
+.setup-notice strong { color:#ffcf66; }
+.setup-notice p { margin:8px 0 0; font-size:14px; line-height:1.5; }
 .settings h2 { margin:0 0 14px; font-size:18px; }
 .settings-grid { display:grid; grid-template-columns:repeat(4,minmax(150px,1fr)); gap:14px; }
 .field { display:flex; flex-direction:column; gap:6px; }
@@ -649,7 +652,7 @@ h1 { font-size: 25px; margin: 0 0 5px; font-weight: 600; }
 <header>
   <div>
     <h1>HA Geocoded Tracker</h1>
-    <div class="subtitle">Gefundene iCloud-Tracker und die daraus erzeugten Geocoded-Location-Sensoren</div>
+    <div class="subtitle">Die Standorte deiner Geräte auf einen Blick</div>
   </div>
   <div class="header-right">
     <div class="status" id="status">Lade …</div>
@@ -657,9 +660,10 @@ h1 { font-size: 25px; margin: 0 0 5px; font-weight: 600; }
   </div>
 </header>
 <div id="error"></div>
-<section class="settings">
-  <h2>Companion-Status</h2>
-  <div class="rows" id="companionStatus"></div>
+<section id="setupNotice" class="setup-notice" role="status" aria-live="polite" hidden>
+  <strong>Einmalig Home Assistant neu starten</strong>
+  <p>Damit deine Standortsensoren eingerichtet werden, starte Home Assistant einmal neu.
+  Lass diese App dabei weiterlaufen. Der Hinweis verschwindet, sobald die Einrichtung abgeschlossen ist.</p>
 </section>
 <section class="settings">
   <h2>Einstellungen</h2>
@@ -722,15 +726,8 @@ function render(data) {
   }
   status.textContent = trackers.length + " Tracker · Letzte Prüfung: " + (data.last_scan || "—");
   document.getElementById("error").innerHTML = data.error ? '<div class="error">'+esc(data.error)+'</div>' : "";
-  document.getElementById("companionStatus").innerHTML =
-    row("Status", data.companion_status || "unknown") +
-    row("Installierte Version", data.companion_version || "—") +
-    row("Geladene Version", data.loaded_companion_version || "—") +
-    row("Discovery UUID", data.discovery_uuid || "—") +
-    row("Config Entry", data.config_entry_id || "—") +
-    row("Config-Entry-Status", data.config_entry_state || "—") +
-    row("Neustart", data.restart_required ? "Home Assistant Core einmal neu starten (App danach weiterlaufen lassen)." : "Nicht erforderlich") +
-    row("Diagnosefehler", data.companion_error || "—");
+  document.getElementById("setupNotice").hidden =
+    !(data.restart_required && !data.loaded_companion_version);
   const grid = document.getElementById("grid");
   if (!trackers.length) {
     grid.innerHTML = '<div class="empty">Noch keine passenden iCloud-GPS-Tracker gefunden.</div>';
@@ -753,7 +750,7 @@ function render(data) {
       row("Koordinaten", coords)+
       row("GPS-Genauigkeit", accuracy)+
       row("Letzte erfolgreiche Adressabfrage", t.last_geocoded)+
-      row("Adressabfrage-Fehler", t.geocoding_error)+
+      (t.geocoding_error && t.geocoding_error !== "—" ? row("Hinweis", "Die Adresse wird automatisch erneut abgefragt.") : "")+
       '</div></section>';
   }).join("");
 }

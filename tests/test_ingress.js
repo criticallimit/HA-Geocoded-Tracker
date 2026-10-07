@@ -24,6 +24,13 @@ const context = vm.createContext({
 });
 vm.runInContext(script, context);
 const data = {options: {extra_trackers: []}, available_extra_trackers: []};
+assert.doesNotMatch(source, /id="companionStatus"/);
+context.render({...data, restart_required: true, loaded_companion_version: null});
+assert.equal(elements.get("setupNotice").hidden, false, "First installation must show the Core restart reminder");
+context.render({...data, restart_required: true, loaded_companion_version: "0.1.26"});
+assert.equal(elements.get("setupNotice").hidden, true, "Updates use Home Assistant's Repair notification");
+context.render({...data, restart_required: false, loaded_companion_version: "0.1.27"});
+assert.equal(elements.get("setupNotice").hidden, true, "Completed setup removes the reminder");
 context.render(data);
 assert.match(elements.get("extraTrackers").innerHTML, /Keine weiteren/);
 const candidate = {entity_id: "device_tracker.extra", name: "Extra", available: true};

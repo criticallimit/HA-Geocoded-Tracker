@@ -4,6 +4,7 @@ import ast
 import asyncio
 import importlib.util
 import json
+import re
 import sys
 import tempfile
 import types
@@ -268,9 +269,12 @@ class StaticTests(unittest.TestCase):
         self.assertTrue(manifest["single_config_entry"])
         constants = load_module("tracker_constants", COMPONENT / "const.py")
         self.assertEqual(constants.VERSION, manifest["version"])
-        self.assertIn(
-            f'version: "{constants.VERSION}"',
-            (ROOT / "geocoded_tracker/config.yaml").read_text(),
+        config = (ROOT / "geocoded_tracker/config.yaml").read_text()
+        app_version = re.search(r'version: "([^\"]+)"', config).group(1)
+        # UI/documentation-only App updates do not require a new Core bundle.
+        self.assertGreaterEqual(
+            tuple(map(int, app_version.split("."))),
+            tuple(map(int, constants.VERSION.split("."))),
         )
 
 

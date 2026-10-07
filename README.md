@@ -1,84 +1,49 @@
 # HA Geocoded Tracker
 
-A Home Assistant **App** (formerly add-on) that automatically creates geocoded location sensors from iCloud GPS device trackers.
+**Wo ist dein iPhone? Eine Adresse sagt mehr als Koordinaten.**
 
-## Installation
+HA Geocoded Tracker ergänzt deine iCloud-Geräte in Home Assistant um eine
+lesbare Standortanzeige: Straße, Hausnummer, Postleitzahl und Ort. Befindet
+sich ein Gerät in einer deiner Home-Assistant-Zonen, erscheint deren Name –
+zum Beispiel „Zuhause“, „Arbeit“ oder „Schule“.
 
-Add this repository in Home Assistant:
+## Das bietet die App
 
-**Settings → Apps → Install app → ⋮ → Repositories**
+- Erkennt deine iCloud-Geräte automatisch.
+- Ergänzt jedes Gerät um einen Standortsensor für Dashboards und Automationen.
+- Zeigt Standorte und Adressen in einer übersichtlichen Benutzeroberfläche.
+- Erlaubt auf Wunsch die Auswahl weiterer Standort-Tracker.
+- Behält bei vorübergehenden Abfrageproblemen die letzte bekannte Adresse.
 
-```text
-https://github.com/criticallimit/HA-Geocoded-Tracker
-```
+## So startest du
 
-After the repository is added, install **HA Geocoded Tracker** from the App Store and start it.
+Voraussetzung: Deine Geräte sind über die iCloud-Integration in Home Assistant
+eingerichtet und liefern einen Standort.
 
-No HACS installation and no YAML sensor configuration are required.
+1. Öffne **Einstellungen → Apps → App installieren → ⋮ → Repositories** und füge diese Adresse hinzu:
 
-After the App has started and installed its bundled companion, restart **Home
-Assistant Core once**. Keep the App running during that restart. The companion
-then appears under **Settings → Devices & services → Integrations** as
-**HA Geocoded Tracker**. Updating to 0.1.24 also requires this one-time restart
-because the integration manifest and loaded Python code have changed.
+   `https://github.com/criticallimit/HA-Geocoded-Tracker`
 
-## What it does
+2. Installiere **HA Geocoded Tracker** und starte die App.
+3. Starte **Home Assistant einmal neu**, während die App weiterläuft.
+4. Öffne die **Benutzeroberfläche** der App. Deine Geräte erscheinen automatisch,
+   sobald ihre Standorte vorliegen.
 
-The companion automatically selects `device_tracker` entities owned by Home Assistant's `icloud` integration. It uses the entity/config-entry registries, so other trackers belonging to the same iPhone are not automatically selected. Once coordinates are available, it reverse-geocodes their positions through OpenStreetMap Nominatim and creates sensors such as:
+Die neuen Sensoren findest du auch bei den jeweiligen Geräten unter
+**Einstellungen → Geräte & Dienste**. Du kannst sie direkt in Dashboards
+und Automationen verwenden.
 
-```text
-sensor.iphone_von_dirk_geocoded_location
-sensor.iphone_von_mo_geocoded_location
-```
+## Gut zu wissen
 
-The sensors expose Companion-style address attributes including street, locality, postal code, country, administrative areas, coordinates, timezone and zones.
+Adressen können etwas verzögert erscheinen. Manche Orte haben keine vollständige
+Adresse in den Kartendaten. Nach Updates informiert Home Assistant dich, wenn
+ein Neustart nötig ist.
 
-## Configuration
+Zur Adresssuche werden die Gerätekoordinaten an den eingestellten Kartendienst
+gesendet, standardmäßig OpenStreetMap Nominatim. Deine Home-Assistant-Zugangsdaten
+werden dabei nicht weitergegeben.
 
-The App configuration offers:
-
-- additional GPS trackers selected individually in the Ingress interface
-- log level
-- a Nominatim-compatible reverse-geocoding endpoint (`geocoding_url`)
-
-Tracker scans run every 30 seconds. The companion ignores GPS movement below
-5 metres before requesting a new address.
-
-## Companion setup diagnostics
-
-The Ingress page separates the installed version, live loaded version, Config
-Entry state, restart requirement and API errors. A Supervisor discovery UUID
-means that Supervisor accepted the message; it does not prove that Core loaded
-the integration. A Core restart is acknowledged only when the Config Entry is
-`loaded` and the running companion reports the required version.
-
-From **0.1.25**, Ingress reads the actual registered address-sensor ID reported
-by the companion, including renamed or suffixed IDs. It distinguishes an active
-sensor waiting for an address from an unloaded `restored: true` placeholder.
-Update/start the App, then restart Core once to activate this companion update.
-
-See [the setup audit](docs/companion-setup-audit.md) for the root cause, upstream
-references and verification limits. Run the offline regression suite with
-`python -m unittest discover -s tests -v`.
-
-Version **0.1.27** adds automatic geocoding recovery, accurate restoration and
-timestamps, safer installation/unload, and corrected Ingress settings. Update
-the App and restart Core once. See [the full audit](docs/addon-audit-0.1.27.md)
-for the confirmed faults, validation and compatibility checks. Install `aiohttp`
-before running the offline tests; it is already provided by Home Assistant Core.
-
-The public Nominatim endpoint is limited to four automatic requests per minute
-per installation and caches successful positions. For more traffic, configure
-a suitable Nominatim-compatible provider. Follow the
-[service usage policy](https://operations.osmfoundation.org/policies/nominatim/).
-Address data: [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
-
-## Notes
-
-The app talks to Home Assistant through the internal Core API and does not require a Home Assistant access token from the user.
-
-Coordinates are sent to the public OpenStreetMap Nominatim service for reverse geocoding.
-
-## License
-
-MIT
+[Hilfe bei Fragen oder Problemen](https://github.com/criticallimit/HA-Geocoded-Tracker/issues)
+· [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
+· [Nominatim-Nutzungsbedingungen](https://operations.osmfoundation.org/policies/nominatim/)
+· [MIT-Lizenz](LICENSE)
