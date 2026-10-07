@@ -1,8 +1,19 @@
 {
   "title": "HA Geocoded Tracker",
   "config": {
+    "step": {
+      "user": {
+        "title": "Set up HA Geocoded Tracker",
+        "description": "Set up the companion integration for the HA Geocoded Tracker App."
+      },
+      "hassio_confirm": {
+        "title": "HA Geocoded Tracker discovered",
+        "description": "The HA Geocoded Tracker App provides this integration. Select **Submit** to connect it to Home Assistant."
+      }
+    },
     "abort": {
-      "single_instance_allowed": "HA Geocoded Tracker is already configured."
+      "single_instance_allowed": "HA Geocoded Tracker is already configured.",
+      "already_configured": "HA Geocoded Tracker is already configured."
     }
   },
   "issues": {
