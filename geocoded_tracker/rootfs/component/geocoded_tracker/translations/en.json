@@ -1,0 +1,8 @@
+{
+  "title": "HA Geocoded Tracker",
+  "config": {
+    "abort": {
+      "single_instance_allowed": "HA Geocoded Tracker is already configured."
+    }
+  }
+}
