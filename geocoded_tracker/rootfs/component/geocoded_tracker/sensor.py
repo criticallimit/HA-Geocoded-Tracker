@@ -124,9 +124,16 @@ class TrackerEntityManager:
         self._lock = asyncio.Lock()
 
     async def async_reconcile(self) -> None:
-        """Add missing selected tracker sensors."""
+        """Keep sensor entities aligned with the current tracker selection."""
         async with self._lock:
             selected = _selected_trackers(self.hass)
+
+            for source_id in list(self._entities):
+                if source_id in selected:
+                    continue
+                entity = self._entities.pop(source_id)
+                await entity.async_remove()
+
             new_entities: list[GeocodedTrackerSensor] = []
             for source_id in sorted(selected):
                 if source_id in self._entities:
