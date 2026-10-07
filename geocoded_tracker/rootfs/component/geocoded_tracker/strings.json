@@ -4,5 +4,19 @@
     "abort": {
       "single_instance_allowed": "HA Geocoded Tracker ist bereits eingerichtet."
     }
+  },
+  "issues": {
+    "restart_required": {
+      "title": "Neustart erforderlich",
+      "description": "Die Companion-Integration von HA Geocoded Tracker wurde auf Version {version} aktualisiert. Starte Home Assistant neu, damit die Änderungen aktiv werden.",
+      "fix_flow": {
+        "step": {
+          "confirm_restart": {
+            "title": "Neustart erforderlich",
+            "description": "Starte Home Assistant neu, um die Aktualisierung der HA Geocoded Tracker Companion-Integration abzuschließen. Wähle **Senden**, um jetzt neu zu starten."
+          }
+        }
+      }
+    }
   }
 }
