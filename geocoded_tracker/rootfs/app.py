@@ -24,7 +24,7 @@ CORE_API = "http://supervisor/core/api"
 SUPERVISOR_API = "http://supervisor"
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/reverse"
 USER_AGENT = (
-    "HA-Geocoded-Tracker/0.1.7 "
+    "HA-Geocoded-Tracker/0.1.8 "
     "(https://github.com/criticallimit/HA-Geocoded-Tracker)"
 )
 EARTH_RADIUS_METERS = 6_371_000.0
@@ -556,7 +556,7 @@ body {
 }
 main { max-width: 1180px; margin: 0 auto; padding: 22px; }
 header { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; margin-bottom:20px; }
-.top-actions { display:flex; align-items:center; gap:10px; margin-bottom:14px; }
+.header-right { display:flex; align-items:flex-start; gap:12px; }
 button, input, select { font: inherit; }
 button {
   border:1px solid var(--line); background:#25292d; color:var(--text);
@@ -596,7 +596,8 @@ h1 { font-size: 25px; margin: 0 0 5px; font-weight: 600; }
 @media (max-width:600px) {
   main { padding:14px; }
   header { display:block; }
-  .status { text-align:left; margin-top:8px; }
+  .header-right { width:100%; justify-content:space-between; margin-top:10px; }
+  .status { text-align:left; margin-top:0; }
   .grid { grid-template-columns:1fr; }
   .row { grid-template-columns:115px 1fr; }
   .settings-grid { grid-template-columns:1fr; }
@@ -605,15 +606,15 @@ h1 { font-size: 25px; margin: 0 0 5px; font-weight: 600; }
 </head>
 <body>
 <main>
-<div class="top-actions">
-  <button id="backButton" type="button">← Zurück zur App</button>
-</div>
 <header>
   <div>
     <h1>HA Geocoded Tracker</h1>
     <div class="subtitle">Gefundene iCloud-Tracker und die daraus erzeugten Geocoded-Location-Sensoren</div>
   </div>
-  <div class="status" id="status">Lade …</div>
+  <div class="header-right">
+    <div class="status" id="status">Lade …</div>
+    <button id="backButton" type="button">← Zurück zur App</button>
+  </div>
 </header>
 <div id="error"></div>
 <section class="settings">
