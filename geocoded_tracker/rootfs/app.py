@@ -195,6 +195,19 @@ def ensure_companion_integration() -> bool:
     return True
 
 
+def dismiss_legacy_restart_notification() -> None:
+    """Remove the old persistent restart notification from earlier versions."""
+    try:
+        request_json(
+            f"{CORE_API}/services/persistent_notification/dismiss",
+            method="POST",
+            headers=core_headers(),
+            payload={"notification_id": "ha_geocoded_tracker_restart_required"},
+        )
+    except AppError:
+        pass
+
+
 def pending_companion_version() -> str:
     """Return the companion version waiting for a Home Assistant restart."""
     try:
@@ -717,6 +730,7 @@ def main() -> None:
     options = load_options()
     setup_logging(str(options.get("log_level", "info")))
     start_ingress_server()
+    dismiss_legacy_restart_notification()
 
     LOG.info(
         "Starting HA Geocoded Tracker (scan interval %d s)",
