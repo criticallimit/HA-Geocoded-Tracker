@@ -332,9 +332,11 @@ class GeocodedTrackerSensor(SensorEntity, RestoreEntity):
                 try:
                     payload = await self._geocoder.async_reverse(lat, lon)
                 except GeocoderError as err:
-                    _LOGGER.warning(
-                        "Reverse geocoding failed for %s: %s",
+                    _LOGGER.error(
+                        "Reverse geocoding failed for %s at %.7f, %.7f: %s",
                         self._source_entity_id,
+                        lat,
+                        lon,
                         err,
                     )
                 else:
