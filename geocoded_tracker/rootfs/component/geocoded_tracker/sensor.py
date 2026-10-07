@@ -186,7 +186,10 @@ class GeocodedTrackerSensor(SensorEntity, RestoreEntity):
             if source
             else source_entity_id.split(".", 1)[-1]
         )
+        source_object_id = source_entity_id.split(".", 1)[-1]
+        self._desired_entity_id = f"sensor.{source_object_id}_geocoded_location"
         self._attr_name = f"{source_name} Geocoded Location"
+        self._attr_suggested_object_id = f"{source_object_id}_geocoded_location"
         self._attr_unique_id = f"{source_entity_id}_geocoded_location"
         self._last_geocoded_coordinates: tuple[float, float] | None = None
         self._attributes: dict[str, Any] = {}
@@ -211,6 +214,25 @@ class GeocodedTrackerSensor(SensorEntity, RestoreEntity):
         registry = er.async_get(self.hass)
         source_entry = registry.async_get(self._source_entity_id)
         own_entry = registry.async_get(self.entity_id)
+
+        if (
+            own_entry is not None
+            and own_entry.entity_id != self._desired_entity_id
+            and registry.async_get(self._desired_entity_id) is None
+        ):
+            try:
+                own_entry = registry.async_update_entity(
+                    own_entry.entity_id,
+                    new_entity_id=self._desired_entity_id,
+                )
+                self.entity_id = own_entry.entity_id
+            except ValueError as err:
+                _LOGGER.warning(
+                    "Could not rename %s to %s: %s",
+                    own_entry.entity_id,
+                    self._desired_entity_id,
+                    err,
+                )
         if (
             source_entry is not None
             and source_entry.device_id
