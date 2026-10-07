@@ -31,6 +31,10 @@ class InstallerTests(unittest.TestCase):
 
     def test_first_install_and_identical_restart(self):
         self.assertTrue(installer.install(self.source, self.components, self.pending))
+        self.assertTrue((self.target / "brand/icon.png").is_file())
+        self.assertTrue((self.target / "brand/logo.png").is_file())
+        self.assertTrue((self.target / "brand/dark_icon.png").is_file())
+        self.assertTrue((self.target / "brand/dark_logo.png").is_file())
         self.pending.unlink()
         # Core's generated caches must not trigger reinstallation/restart.
         (self.target / "__pycache__").mkdir(exist_ok=True)

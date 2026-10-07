@@ -19,6 +19,10 @@ def validate(root: Path) -> str:
         "strings.json",
         "translations/de.json",
         "translations/en.json",
+        "brand/icon.png",
+        "brand/logo.png",
+        "brand/dark_icon.png",
+        "brand/dark_logo.png",
     )
 
     for name in required:
