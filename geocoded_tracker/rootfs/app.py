@@ -23,7 +23,7 @@ CACHE_FILE = Path("/data/cache.json")
 CORE_API = "http://supervisor/core/api"
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/reverse"
 USER_AGENT = (
-    "HA-Geocoded-Tracker/0.1.0 "
+    "HA-Geocoded-Tracker/0.1.2 "
     "(https://github.com/criticallimit/HA-Geocoded-Tracker)"
 )
 EARTH_RADIUS_METERS = 6_371_000.0
@@ -551,9 +551,14 @@ h1 { font-size: 25px; margin: 0 0 5px; font-weight: 600; }
 <div class="grid" id="grid"></div>
 </main>
 <script>
-const esc = (v) => String(v ?? "—");
+const esc = (v) => String(v ?? "—")
+  .replaceAll("&", "&amp;")
+  .replaceAll("<", "&lt;")
+  .replaceAll(">", "&gt;")
+  .replaceAll('"', "&quot;")
+  .replaceAll("'", "&#039;");
 function row(label, value, cls="") {
-  return '<div class="row"><div class="label">'+label+'</div><div class="value '+cls+'">'+esc(value)+'</div></div>';
+  return '<div class="row"><div class="label">'+esc(label)+'</div><div class="value '+esc(cls)+'">'+esc(value)+'</div></div>';
 }
 function render(data) {
   const status = document.getElementById("status");
@@ -572,7 +577,7 @@ function render(data) {
       '<div class="card-head"><h2>'+esc(t.source_name)+'</h2><div class="entity">'+esc(t.source_entity_id)+'</div></div>'+
       '<div class="rows">'+
       row("Erzeugter Sensor", t.target_entity_id, "sensor")+
-      row("Sensorzustand", '<span class="badge">'+esc(t.sensor_state)+'</span>')+
+      row("Sensorzustand", t.sensor_state)+
       row("Adresse", t.name)+
       row("Straße", t.thoroughfare)+
       row("Hausnummer", t.house_number)+
@@ -678,6 +683,15 @@ def main() -> None:
             }
             sources = find_trackers(states, include_all)
             used_ids: set[str] = set()
+            active_source_ids = {
+                str(source.get("entity_id"))
+                for source in sources
+                if source.get("entity_id")
+            }
+            with STATUS_LOCK:
+                for stale_id in list(STATUS["trackers"]):
+                    if stale_id not in active_source_ids:
+                        STATUS["trackers"].pop(stale_id, None)
 
             if not sources:
                 LOG.warning(
