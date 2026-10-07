@@ -24,7 +24,7 @@ CORE_API = "http://supervisor/core/api"
 SUPERVISOR_API = "http://supervisor"
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/reverse"
 USER_AGENT = (
-    "HA-Geocoded-Tracker/0.1.6 "
+    "HA-Geocoded-Tracker/0.1.7 "
     "(https://github.com/criticallimit/HA-Geocoded-Tracker)"
 )
 EARTH_RADIUS_METERS = 6_371_000.0
@@ -694,7 +694,7 @@ function render(data) {
 }
 document.getElementById("backButton").addEventListener("click", () => {
   if (appSlug) {
-    window.top.location.href = "/hassio/addon/" + encodeURIComponent(appSlug) + "/info";
+    window.top.location.href = "/config/app/" + encodeURIComponent(appSlug);
   } else if (window.history.length > 1) {
     window.history.back();
   } else {
