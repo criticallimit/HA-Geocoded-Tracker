@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.4
+
+- Fixed Supervisor token visibility by starting the app through s6-overlay `with-contenv`.
+- Home Assistant Core API access now receives the Supervisor-provided environment as intended.
+
 ## 0.1.3
 
 - Fixed Home Assistant Core API authentication in the App container.
