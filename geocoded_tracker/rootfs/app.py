@@ -24,7 +24,7 @@ CORE_API = "http://supervisor/core/api"
 SUPERVISOR_API = "http://supervisor"
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/reverse"
 USER_AGENT = (
-    "HA-Geocoded-Tracker/0.1.9 "
+    "HA-Geocoded-Tracker/0.1.10 "
     "(https://github.com/criticallimit/HA-Geocoded-Tracker)"
 )
 EARTH_RADIUS_METERS = 6_371_000.0
@@ -569,10 +569,6 @@ def status_snapshot() -> dict[str, Any]:
 
 def validated_options(payload: dict[str, Any]) -> dict[str, Any]:
     """Validate options submitted from the Ingress UI."""
-    log_level = str(payload.get("log_level", "info")).lower()
-    if log_level not in {"debug", "info", "warning", "error"}:
-        raise AppError("Ungültiger Log-Level.")
-
     raw_extra = payload.get("extra_trackers", [])
     if not isinstance(raw_extra, list):
         raise AppError("Zusätzliche Tracker müssen als Liste übergeben werden.")
@@ -585,9 +581,10 @@ def validated_options(payload: dict[str, Any]) -> dict[str, Any]:
         if entity_id not in extra_trackers:
             extra_trackers.append(entity_id)
 
+    current = load_options()
     return {
         "extra_trackers": extra_trackers,
-        "log_level": log_level,
+        "log_level": str(current.get("log_level", "info")),
     }
 
 
@@ -704,15 +701,6 @@ h1 { font-size: 25px; margin: 0 0 5px; font-weight: 600; }
 <section class="settings">
   <h2>Einstellungen</h2>
   <div class="settings-grid">
-    <div class="field">
-      <label for="logLevel">Log-Level</label>
-      <select id="logLevel">
-        <option value="debug">Debug</option>
-        <option value="info">Info</option>
-        <option value="warning">Warning</option>
-        <option value="error">Error</option>
-      </select>
-    </div>
     <div class="field tracker-field">
       <label>Zusätzliche Tracker</label>
       <div id="extraTrackers" class="tracker-list">
@@ -746,7 +734,6 @@ function render(data) {
   const trackers = Object.values(data.trackers || {});
   appSlug = data.app_slug || appSlug;
   if (!settingsLoaded && data.options) {
-    document.getElementById("logLevel").value = data.options.log_level || "info";
     const selected = new Set(data.options.extra_trackers || []);
     const candidates = data.available_extra_trackers || [];
     const holder = document.getElementById("extraTrackers");
@@ -805,8 +792,7 @@ document.getElementById("saveSettings").addEventListener("click", async () => {
   const saveStatus = document.getElementById("saveStatus");
   saveStatus.textContent = "Speichere …";
   const payload = {
-    extra_trackers: Array.from(document.querySelectorAll(".extra-tracker:checked")).map(el => el.value),
-    log_level: document.getElementById("logLevel").value
+    extra_trackers: Array.from(document.querySelectorAll(".extra-tracker:checked")).map(el => el.value)
   };
   try {
     const r = await fetch("api/options", {
