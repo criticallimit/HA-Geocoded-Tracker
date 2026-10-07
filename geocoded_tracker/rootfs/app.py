@@ -21,9 +21,10 @@ from typing import Any
 OPTIONS_FILE = Path("/data/options.json")
 CACHE_FILE = Path("/data/cache.json")
 CORE_API = "http://supervisor/core/api"
+SUPERVISOR_API = "http://supervisor"
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/reverse"
 USER_AGENT = (
-    "HA-Geocoded-Tracker/0.1.4 "
+    "HA-Geocoded-Tracker/0.1.5 "
     "(https://github.com/criticallimit/HA-Geocoded-Tracker)"
 )
 EARTH_RADIUS_METERS = 6_371_000.0
@@ -151,6 +152,27 @@ def get_ha_config() -> dict[str, Any]:
     """Read Home Assistant configuration."""
     data = request_json(f"{CORE_API}/config", headers=core_headers())
     return data if isinstance(data, dict) else {}
+
+
+def get_app_info() -> dict[str, Any]:
+    """Read this app's Supervisor metadata."""
+    data = request_json(
+        f"{SUPERVISOR_API}/addons/self/info",
+        headers=core_headers(),
+    )
+    if isinstance(data, dict) and isinstance(data.get("data"), dict):
+        return data["data"]
+    return data if isinstance(data, dict) else {}
+
+
+def save_app_options(options: dict[str, Any]) -> None:
+    """Persist app options through the Supervisor API."""
+    request_json(
+        f"{SUPERVISOR_API}/addons/self/options",
+        method="POST",
+        headers=core_headers(),
+        payload={"options": options},
+    )
 
 
 def set_state(entity_id: str, state: str, attributes: dict[str, Any]) -> None:
@@ -485,7 +507,40 @@ def set_ingress_error(message: str) -> None:
 def status_snapshot() -> dict[str, Any]:
     """Return a JSON-safe copy of the current Ingress status."""
     with STATUS_LOCK:
-        return json.loads(json.dumps(STATUS, ensure_ascii=False))
+        snapshot = json.loads(json.dumps(STATUS, ensure_ascii=False))
+
+    snapshot["options"] = load_options()
+    try:
+        app_info = get_app_info()
+        snapshot["app_slug"] = app_info.get("slug")
+    except AppError:
+        snapshot["app_slug"] = None
+    return snapshot
+
+
+def validated_options(payload: dict[str, Any]) -> dict[str, Any]:
+    """Validate options submitted from the Ingress UI."""
+    try:
+        min_distance = int(payload.get("min_distance", 25))
+        scan_interval = int(payload.get("scan_interval", 30))
+    except (TypeError, ValueError) as err:
+        raise AppError("Mindestbewegung und Prüfintervall müssen Zahlen sein.") from err
+
+    if not 0 <= min_distance <= 1000:
+        raise AppError("Mindestbewegung muss zwischen 0 und 1000 m liegen.")
+    if not 10 <= scan_interval <= 3600:
+        raise AppError("Prüfintervall muss zwischen 10 und 3600 Sekunden liegen.")
+
+    log_level = str(payload.get("log_level", "info")).lower()
+    if log_level not in {"debug", "info", "warning", "error"}:
+        raise AppError("Ungültiger Log-Level.")
+
+    return {
+        "min_distance": min_distance,
+        "scan_interval": scan_interval,
+        "include_all_gps_trackers": bool(payload.get("include_all_gps_trackers", False)),
+        "log_level": log_level,
+    }
 
 
 INGRESS_HTML = """<!doctype html>
@@ -514,6 +569,14 @@ body {
 }
 main { max-width: 1180px; margin: 0 auto; padding: 22px; }
 header { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; margin-bottom:20px; }
+.top-actions { display:flex; align-items:center; gap:10px; margin-bottom:14px; }
+button, input, select { font: inherit; }
+button {
+  border:1px solid var(--line); background:#25292d; color:var(--text);
+  border-radius:8px; padding:9px 13px; cursor:pointer;
+}
+button:hover { border-color:#586069; }
+button.primary { background:var(--accent); color:#07131a; border-color:var(--accent); font-weight:600; }
 h1 { font-size: 25px; margin: 0 0 5px; font-weight: 600; }
 .subtitle { color: var(--muted); font-size: 14px; }
 .status { color: var(--muted); font-size: 13px; text-align:right; }
@@ -530,6 +593,18 @@ h1 { font-size: 25px; margin: 0 0 5px; font-weight: 600; }
 .sensor { color:var(--accent); }
 .badge { display:inline-block; padding:3px 8px; border-radius:999px; background:rgba(102,187,106,.14); color:var(--ok); font-size:12px; }
 .empty, .error { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:20px; color:var(--muted); }
+.settings { margin:0 0 18px; padding:18px; background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+.settings h2 { margin:0 0 14px; font-size:18px; }
+.settings-grid { display:grid; grid-template-columns:repeat(4,minmax(150px,1fr)); gap:14px; }
+.field { display:flex; flex-direction:column; gap:6px; }
+.field label { color:var(--muted); font-size:13px; }
+.field input[type="number"], .field select {
+  width:100%; padding:9px 10px; background:#111315; color:var(--text);
+  border:1px solid var(--line); border-radius:8px;
+}
+.check { display:flex; align-items:center; gap:9px; min-height:40px; }
+.settings-footer { display:flex; align-items:center; gap:12px; margin-top:14px; }
+.save-status { color:var(--muted); font-size:13px; }
 .error { border-color:#8b3a3a; color:#ef9a9a; margin-bottom:16px; }
 @media (max-width:600px) {
   main { padding:14px; }
@@ -537,11 +612,15 @@ h1 { font-size: 25px; margin: 0 0 5px; font-weight: 600; }
   .status { text-align:left; margin-top:8px; }
   .grid { grid-template-columns:1fr; }
   .row { grid-template-columns:115px 1fr; }
+  .settings-grid { grid-template-columns:1fr; }
 }
 </style>
 </head>
 <body>
 <main>
+<div class="top-actions">
+  <button id="backButton" type="button">← Zurück zur App</button>
+</div>
 <header>
   <div>
     <h1>HA Geocoded Tracker</h1>
@@ -550,6 +629,42 @@ h1 { font-size: 25px; margin: 0 0 5px; font-weight: 600; }
   <div class="status" id="status">Lade …</div>
 </header>
 <div id="error"></div>
+<section class="settings">
+  <h2>Einstellungen</h2>
+  <div class="settings-grid">
+    <div class="field">
+      <label for="minDistance">Mindestbewegung</label>
+      <input id="minDistance" type="number" min="0" max="1000" step="5">
+      <span class="subtitle">Meter bis zur nächsten Adressabfrage</span>
+    </div>
+    <div class="field">
+      <label for="scanInterval">Prüfintervall</label>
+      <input id="scanInterval" type="number" min="10" max="3600" step="1">
+      <span class="subtitle">Sekunden zwischen Tracker-Prüfungen</span>
+    </div>
+    <div class="field">
+      <label for="logLevel">Log-Level</label>
+      <select id="logLevel">
+        <option value="debug">Debug</option>
+        <option value="info">Info</option>
+        <option value="warning">Warning</option>
+        <option value="error">Error</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>Tracker-Auswahl</label>
+      <label class="check">
+        <input id="includeAll" type="checkbox">
+        <span>Alle GPS-Tracker verwenden</span>
+      </label>
+      <span class="subtitle">Aus: nur erkannte iCloud-Tracker</span>
+    </div>
+  </div>
+  <div class="settings-footer">
+    <button class="primary" id="saveSettings" type="button">Speichern</button>
+    <span class="save-status" id="saveStatus"></span>
+  </div>
+</section>
 <div class="grid" id="grid"></div>
 </main>
 <script>
@@ -562,9 +677,20 @@ const esc = (v) => String(v ?? "—")
 function row(label, value, cls="") {
   return '<div class="row"><div class="label">'+esc(label)+'</div><div class="value '+esc(cls)+'">'+esc(value)+'</div></div>';
 }
+let appSlug = null;
+let settingsLoaded = false;
+
 function render(data) {
   const status = document.getElementById("status");
   const trackers = Object.values(data.trackers || {});
+  appSlug = data.app_slug || appSlug;
+  if (!settingsLoaded && data.options) {
+    document.getElementById("minDistance").value = data.options.min_distance ?? 25;
+    document.getElementById("scanInterval").value = data.options.scan_interval ?? 30;
+    document.getElementById("includeAll").checked = !!data.options.include_all_gps_trackers;
+    document.getElementById("logLevel").value = data.options.log_level || "info";
+    settingsLoaded = true;
+  }
   status.textContent = trackers.length + " Tracker · Letzte Prüfung: " + (data.last_scan || "—");
   document.getElementById("error").innerHTML = data.error ? '<div class="error">'+esc(data.error)+'</div>' : "";
   const grid = document.getElementById("grid");
@@ -591,6 +717,41 @@ function render(data) {
       '</div></section>';
   }).join("");
 }
+document.getElementById("backButton").addEventListener("click", () => {
+  if (appSlug) {
+    window.top.location.href = "/hassio/addon/" + encodeURIComponent(appSlug) + "/info";
+  } else if (window.history.length > 1) {
+    window.history.back();
+  } else {
+    window.top.location.href = "/hassio/dashboard";
+  }
+});
+
+document.getElementById("saveSettings").addEventListener("click", async () => {
+  const saveStatus = document.getElementById("saveStatus");
+  saveStatus.textContent = "Speichere …";
+  const payload = {
+    min_distance: Number(document.getElementById("minDistance").value),
+    scan_interval: Number(document.getElementById("scanInterval").value),
+    include_all_gps_trackers: document.getElementById("includeAll").checked,
+    log_level: document.getElementById("logLevel").value
+  };
+  try {
+    const r = await fetch("api/options", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(payload)
+    });
+    const data = await r.json();
+    if (!r.ok || !data.ok) throw new Error(data.error || ("HTTP " + r.status));
+    saveStatus.textContent = "Gespeichert";
+    settingsLoaded = false;
+    await refresh();
+  } catch (e) {
+    saveStatus.textContent = "Fehler: " + e;
+  }
+});
+
 async function refresh() {
   try {
     const r = await fetch("api/status", {cache:"no-store"});
@@ -611,17 +772,21 @@ setInterval(refresh, 5000);
 class IngressHandler(BaseHTTPRequestHandler):
     """Serve the lightweight Ingress UI."""
 
+    def _send_json(self, status: int, payload: dict[str, Any]) -> None:
+        """Send a JSON response."""
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
     def do_GET(self) -> None:
         """Serve UI or status JSON."""
         path = urllib.parse.urlparse(self.path).path.rstrip("/")
         if path.endswith("/api/status") or path == "/api/status":
-            body = json.dumps(status_snapshot(), ensure_ascii=False).encode("utf-8")
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.send_header("Cache-Control", "no-store")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
+            self._send_json(200, status_snapshot())
             return
 
         body = INGRESS_HTML.encode("utf-8")
@@ -631,6 +796,27 @@ class IngressHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+    def do_POST(self) -> None:
+        """Handle settings updates from the Ingress UI."""
+        path = urllib.parse.urlparse(self.path).path.rstrip("/")
+        if not (path.endswith("/api/options") or path == "/api/options"):
+            self._send_json(404, {"ok": False, "error": "Not found"})
+            return
+
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            raw = self.rfile.read(length).decode("utf-8")
+            payload = json.loads(raw) if raw else {}
+            if not isinstance(payload, dict):
+                raise AppError("Ungültige Einstellungsdaten.")
+            options = validated_options(payload)
+            save_app_options(options)
+        except (ValueError, AppError) as err:
+            self._send_json(400, {"ok": False, "error": str(err)})
+            return
+
+        self._send_json(200, {"ok": True, "options": options})
 
     def log_message(self, format: str, *args: Any) -> None:
         """Silence normal HTTP access logging."""
@@ -672,6 +858,12 @@ def main() -> None:
     ha_config: dict[str, Any] = {}
     while True:
         try:
+            options = load_options()
+            min_distance = float(options.get("min_distance", 25))
+            scan_interval = max(10, int(options.get("scan_interval", 30)))
+            include_all = bool(options.get("include_all_gps_trackers", False))
+            LOG.setLevel(getattr(logging, str(options.get("log_level", "info")).upper(), logging.INFO))
+
             if not ha_config:
                 ha_config = get_ha_config()
             time_zone = str(ha_config.get("time_zone") or "Europe/Berlin")
