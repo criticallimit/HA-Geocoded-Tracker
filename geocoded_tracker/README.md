@@ -18,6 +18,7 @@ deine Geräte erscheinen, sobald ein Standort vorliegt.
 Voraussetzung ist eine eingerichtete iCloud-Integration mit Standortdaten.
 Für die Adresssuche werden Gerätekoordinaten an den eingestellten Kartendienst
 gesendet, standardmäßig OpenStreetMap Nominatim.
-
+Deine Home-Assistant-Zugangsdaten oder Namen und weitere Daten werden
+dabei nicht weitergegeben.
 [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
 · [Nominatim-Nutzungsbedingungen](https://operations.osmfoundation.org/policies/nominatim/)
