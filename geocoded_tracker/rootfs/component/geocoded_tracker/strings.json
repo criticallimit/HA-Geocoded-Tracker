@@ -1,30 +1,30 @@
 {
-  "title": "HA Geocoded Tracker",
+  "title": "Geocoded Tracker",
   "config": {
     "step": {
       "user": {
-        "title": "HA Geocoded Tracker einrichten",
+        "title": "Geocoded Tracker einrichten",
         "description": "Richte die Companion-Integration für die HA Geocoded Tracker App ein."
       },
       "hassio_confirm": {
-        "title": "HA Geocoded Tracker gefunden",
+        "title": "Geocoded Tracker gefunden",
         "description": "Die HA Geocoded Tracker App stellt diese Integration bereit. Wähle **Senden**, um sie mit Home Assistant zu verbinden."
       }
     },
     "abort": {
-      "single_instance_allowed": "HA Geocoded Tracker ist bereits eingerichtet.",
-      "already_configured": "HA Geocoded Tracker ist bereits eingerichtet."
+      "single_instance_allowed": "Geocoded Tracker ist bereits eingerichtet.",
+      "already_configured": "Geocoded Tracker ist bereits eingerichtet."
     }
   },
   "issues": {
     "restart_required": {
       "title": "Neustart erforderlich",
-      "description": "Die Companion-Integration von HA Geocoded Tracker wurde auf Version {version} aktualisiert. Starte Home Assistant neu, damit die Änderungen aktiv werden.",
+      "description": "Die Companion-Integration Geocoded Tracker wurde auf Version {version} aktualisiert. Starte Home Assistant neu, damit die Änderungen aktiv werden.",
       "fix_flow": {
         "step": {
           "confirm_restart": {
             "title": "Neustart erforderlich",
-            "description": "Starte Home Assistant neu, um die Aktualisierung der HA Geocoded Tracker Companion-Integration abzuschließen. Wähle **Senden**, um jetzt neu zu starten."
+            "description": "Starte Home Assistant neu, um die Aktualisierung der Geocoded Tracker Companion-Integration abzuschließen. Wähle **Senden**, um jetzt neu zu starten."
           }
         }
       }
