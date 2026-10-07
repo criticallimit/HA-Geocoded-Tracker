@@ -1,5 +1,5 @@
 name: "HA Geocoded Tracker"
-version: "0.1.12"
+version: "0.1.13"
 slug: "geocoded_tracker"
 description: "Creates geocoded location sensors automatically from iCloud GPS device trackers"
 url: "https://github.com/criticallimit/HA-Geocoded-Tracker"
@@ -13,7 +13,8 @@ homeassistant_api: true
 hassio_api: true
 hassio_role: homeassistant
 map:
-  - config:rw
+  - type: homeassistant_config
+    read_only: false
 ingress: true
 ingress_port: 8099
 panel_title: "Geocoded Tracker"
