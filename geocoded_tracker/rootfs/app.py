@@ -23,7 +23,7 @@ CACHE_FILE = Path("/data/cache.json")
 CORE_API = "http://supervisor/core/api"
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/reverse"
 USER_AGENT = (
-    "HA-Geocoded-Tracker/0.1.2 "
+    "HA-Geocoded-Tracker/0.1.3 "
     "(https://github.com/criticallimit/HA-Geocoded-Tracker)"
 )
 EARTH_RADIUS_METERS = 6_371_000.0
@@ -131,9 +131,11 @@ def request_json(
 
 def core_headers() -> dict[str, str]:
     """Build Home Assistant Core API headers."""
-    token = os.environ.get("SUPERVISOR_TOKEN")
+    token = os.environ.get("SUPERVISOR_TOKEN") or os.environ.get("HASSIO_TOKEN")
     if not token:
-        raise AppError("SUPERVISOR_TOKEN is not available")
+        available = ", ".join(sorted(key for key in os.environ if "TOKEN" in key))
+        detail = f" Available token variables: {available}" if available else ""
+        raise AppError("Supervisor API token is not available." + detail)
     return {"Authorization": f"Bearer {token}"}
 
 
