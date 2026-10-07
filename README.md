@@ -1,89 +1,46 @@
 # HA Geocoded Tracker
 
-Home Assistant custom integration that creates geocoded location sensors from existing GPS `device_tracker` entities.
-
-## Features
-
-- UI setup via **Settings → Devices & services → Add integration**
-- Automatically preselects `device_tracker` entities that currently expose latitude and longitude
-- Lets you choose which trackers should get a geocoded sensor
-- Reverse geocoding through OpenStreetMap Nominatim
-- Updates on tracker state changes instead of fixed polling
-- Configurable minimum movement distance to avoid unnecessary requests
-- Preserves the last valid geocoded result if a request fails
-- Throttles Nominatim requests to respect the public service usage policy
-- German and English UI translations
-
-Each selected tracker gets a sensor named like:
-
-```text
-iPhone von Dirk Geocoded Location
-```
-
-with attributes compatible with Home Assistant Companion-style geocoded location sensors:
-
-```text
-Administrative Area
-Areas Of Interest
-Country
-Inland Water
-ISO Country Code
-Locality
-Location
-Name
-Ocean
-Postal Code
-Sub Administrative Area
-Sub Locality
-Sub Thoroughfare
-Thoroughfare
-Time Zone
-Zones
-```
+A Home Assistant **App** (formerly add-on) that automatically creates geocoded location sensors from iCloud GPS device trackers.
 
 ## Installation
 
-### Manual
+Add this repository in Home Assistant:
 
-Copy:
-
-```text
-custom_components/geocoded_tracker
-```
-
-to:
+**Settings → Apps → Install app → ⋮ → Repositories**
 
 ```text
-/config/custom_components/geocoded_tracker
+https://github.com/criticallimit/HA-Geocoded-Tracker
 ```
 
-and restart Home Assistant.
+After the repository is added, install **HA Geocoded Tracker** from the App Store and start it.
 
-### HACS
+No HACS installation and no YAML sensor configuration are required.
 
-This repository is structured as a HACS custom integration. Add the repository as a custom repository of type **Integration**, install it, and restart Home Assistant.
+## What it does
+
+The app automatically searches Home Assistant for iCloud-style `device_tracker` entities with latitude and longitude. It reverse-geocodes their positions through OpenStreetMap Nominatim and creates sensors such as:
+
+```text
+sensor.iphone_von_dirk_geocoded_location
+sensor.iphone_von_mo_geocoded_location
+```
+
+The sensors expose Companion-style address attributes including street, locality, postal code, country, administrative areas, coordinates, timezone and zones.
 
 ## Configuration
 
-1. Open **Settings → Devices & services**.
-2. Select **Add integration**.
-3. Search for **HA Geocoded Tracker**.
-4. Select the GPS trackers that should receive a geocoded location sensor.
-5. Choose the minimum movement distance. The default is 25 metres.
+The App configuration offers:
 
-Trackers that currently expose latitude and longitude are preselected automatically.
-
-## Updating tracker selection
-
-Open the integration's **Configure** dialog to change the selected trackers or the minimum movement distance.
-
-## Reverse geocoding
-
-The integration uses the public OpenStreetMap Nominatim reverse-geocoding service. It does not poll on a fixed interval. Requests are made when a selected tracker moves far enough from its last geocoded position. Requests are serialized and rate-limited.
+- minimum movement before a new geocoding request (default 25 m)
+- Home Assistant tracker scan interval (default 30 s)
+- optional support for all GPS device trackers instead of only iCloud-style trackers
+- log level
 
 ## Notes
 
-Reverse geocoding returns the nearest suitable OpenStreetMap address object. GPS accuracy and map data can therefore cause a neighbouring address or road to be returned.
+The app talks to Home Assistant through the internal Core API and does not require a Home Assistant access token from the user.
+
+Coordinates are sent to the public OpenStreetMap Nominatim service for reverse geocoding.
 
 ## License
 
