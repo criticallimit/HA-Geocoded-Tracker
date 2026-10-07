@@ -1,17 +1,53 @@
 """HA Geocoded Tracker companion integration."""
 from __future__ import annotations
 
-from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant
 from pathlib import Path
 
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import Platform
+from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.event import async_track_state_change_event
 
-from .const import DOMAIN, VERSION
+from .const import CONTROL_ENTITY_ID, DOMAIN, RESTART_ISSUE_ID, VERSION
 from .geocoder import NominatimGeocoder
 
 PLATFORMS = [Platform.SENSOR]
+
+
+@callback
+def _sync_restart_issue(hass: HomeAssistant) -> None:
+    """Create or remove the official restart-required repair."""
+    control = hass.states.get(CONTROL_ENTITY_ID)
+    required_version = ""
+    if control is not None:
+        required_version = str(
+            control.attributes.get("required_companion_version") or ""
+        )
+
+    if required_version and required_version != VERSION:
+        ir.async_create_issue(
+            hass=hass,
+            domain=DOMAIN,
+            issue_id=RESTART_ISSUE_ID,
+            is_fixable=True,
+            issue_domain=DOMAIN,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key="restart_required",
+            translation_placeholders={
+                "version": required_version,
+            },
+        )
+        return
+
+    ir.async_delete_issue(hass, DOMAIN, RESTART_ISSUE_ID)
+
+
+@callback
+def _handle_control_change(event: Event, hass: HomeAssistant) -> None:
+    """Refresh the restart repair when the App changes its control state."""
+    _sync_restart_issue(hass)
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -31,6 +67,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         VERSION,
         "utf-8",
     )
+
+    entry.async_on_unload(
+        async_track_state_change_event(
+            hass,
+            [CONTROL_ENTITY_ID],
+            lambda event: _handle_control_change(event, hass),
+        )
+    )
+    _sync_restart_issue(hass)
     return True
 
 
