@@ -24,7 +24,7 @@ CORE_API = "http://supervisor/core/api"
 SUPERVISOR_API = "http://supervisor"
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/reverse"
 USER_AGENT = (
-    "HA-Geocoded-Tracker/0.1.12 "
+    "HA-Geocoded-Tracker/0.1.13 "
     "(https://github.com/criticallimit/HA-Geocoded-Tracker)"
 )
 EARTH_RADIUS_METERS = 6_371_000.0
