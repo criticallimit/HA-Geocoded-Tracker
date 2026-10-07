@@ -39,9 +39,9 @@ Adressen können etwas verzögert erscheinen. Manche Orte haben keine vollständ
 Adresse in den Kartendaten. Nach Updates informiert Home Assistant dich, wenn
 ein Neustart nötig ist.
 
-Zur Adresssuche werden die Gerätekoordinaten an den eingestellten Kartendienst
+Zur Adresssuche werden nur die Koordinaten an den eingestellten Kartendienst
 gesendet, standardmäßig OpenStreetMap Nominatim. Deine Home-Assistant-Zugangsdaten
-werden dabei nicht weitergegeben.
+oder Namen und weitere Daten werden dabei nicht weitergegeben.
 
 [Hilfe bei Fragen oder Problemen](https://github.com/criticallimit/HA-Geocoded-Tracker/issues)
 · [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
