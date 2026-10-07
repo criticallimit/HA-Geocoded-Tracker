@@ -2,20 +2,25 @@
 
 HA Geocoded Tracker creates Companion-style **Geocoded Location** sensors from GPS-based Home Assistant `device_tracker` entities.
 
-The app is designed primarily for iCloud trackers. Compatible iCloud trackers are detected automatically. Additional GPS trackers can be selected individually in the Ingress web interface.
+Compatible iCloud trackers are detected automatically. Additional GPS trackers can be selected individually in the Ingress web interface.
 
-For each active tracker, the app:
+The App includes a small Home Assistant companion integration. This companion integration creates the geocoded sensors as real Home Assistant entities and assigns each sensor to the same Home Assistant device as its source `device_tracker`. This makes the generated sensor appear directly on the corresponding iCloud device page.
+
+After installing or updating to the first version that contains the companion integration, **Home Assistant Core must be restarted once** so Home Assistant can load the new custom component. The App then creates the companion integration entry automatically.
+
+For each active tracker, the system:
 
 - reads the current latitude and longitude from Home Assistant,
 - reverse-geocodes the position through OpenStreetMap Nominatim,
 - creates or updates a matching `sensor.*_geocoded_location`,
-- exposes address data such as street, house number, locality, postal code, country and administrative areas,
+- assigns that sensor to the source tracker's existing Home Assistant device,
+- exposes street, house number, locality, postal code, country and administrative areas,
 - mirrors Home Assistant zones in the generated sensor,
-- uses the active zone as the sensor state when the tracker is inside a zone,
+- uses the active zone as the sensor state while inside a zone,
 - otherwise uses the geocoded address as the sensor state,
 - keeps the last valid address if reverse geocoding is temporarily unavailable,
 - ignores small GPS jitter before requesting a new address.
 
-The Ingress page shows the detected trackers, the generated sensors, current position information and the time of the last successful geocoding. It also allows additional GPS trackers to be selected.
+The Ingress page shows the detected trackers, their generated sensors, current position information and the time of the last successful geocoding. It also allows additional GPS trackers to be selected.
 
 Coordinates are sent to the public OpenStreetMap Nominatim service for reverse geocoding. Home Assistant credentials are not sent to Nominatim.
