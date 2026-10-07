@@ -1,5 +1,5 @@
 name: "HA Geocoded Tracker"
-version: "0.1.14"
+version: "0.1.15"
 slug: "geocoded_tracker"
 description: "Creates geocoded location sensors automatically from iCloud GPS device trackers"
 url: "https://github.com/criticallimit/HA-Geocoded-Tracker"
