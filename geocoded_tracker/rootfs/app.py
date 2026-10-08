@@ -581,7 +581,7 @@ INGRESS_HTML = """<!doctype html>
 <title>HA Geocoded Tracker</title>
 <style>
 :root {
-  color-scheme: light dark;
+  color-scheme: dark;
   --bg: #111315;
   --panel: #1c1f22;
   --line: #34383d;
@@ -589,7 +589,13 @@ INGRESS_HTML = """<!doctype html>
   --muted: #a8adb4;
   --accent: #03a9f4;
   --ok: #66bb6a;
+  --input: #111315;
+  --button: #25292d;
+  --row-line: rgba(255,255,255,.055);
+  --error: #ef9a9a;
+  --notice: #ffcf66;
 }
+:root[data-theme="light"] { color-scheme:light; --bg:#f5f6f8; --panel:#ffffff; --line:#d4d8dd; --text:#202124; --muted:#5f6368; --accent:#0079b5; --ok:#2e7d32; --input:#f5f6f8; --button:#eef1f4; --row-line:rgba(0,0,0,.08); --error:#b3261e; --notice:#755500; }
 * { box-sizing: border-box; }
 body {
   margin: 0;
@@ -608,11 +614,11 @@ header > .status { grid-column:2; grid-row:2; align-self:end; padding-bottom:2px
 .header-right { display:flex; align-items:flex-start; gap:12px; }
 button, input, select { font: inherit; }
 button {
-  border:1px solid var(--line); background:#25292d; color:var(--text);
+  border:1px solid var(--line); background:var(--button); color:var(--text);
   border-radius:8px; padding:9px 13px; cursor:pointer;
 }
 button:hover { border-color:#586069; }
-button.primary { background:var(--accent); color:#07131a; border-color:var(--accent); font-weight:600; }
+button.primary { background:var(--accent); color:#ffffff; border-color:var(--accent); font-weight:600; }
 #backButton { border:0; background:transparent; padding:0; border-radius:0; color:var(--muted); font-size:13px; white-space:nowrap; }
 #backButton:hover { color:var(--text); text-decoration:underline; }
 #backButton:focus-visible { outline:2px solid var(--accent); outline-offset:4px; }
@@ -625,7 +631,7 @@ h1 { font-size: 25px; margin: 0 0 5px; font-weight: 600; }
 .card-head h2 { margin:0 0 4px; font-size:18px; font-weight:600; }
 .entity { color:var(--muted); font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:12px; word-break:break-all; }
 .rows { padding:8px 18px 14px; }
-.row { display:grid; grid-template-columns:135px 1fr; gap:12px; padding:8px 0; border-bottom:1px solid rgba(255,255,255,.055); }
+.row { display:grid; grid-template-columns:135px 1fr; gap:12px; padding:8px 0; border-bottom:1px solid var(--row-line); }
 .row:last-child { border-bottom:0; }
 .label { color:var(--muted); font-size:13px; }
 .value { font-size:14px; word-break:break-word; }
@@ -634,14 +640,14 @@ h1 { font-size: 25px; margin: 0 0 5px; font-weight: 600; }
 .empty, .error { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:20px; color:var(--muted); }
 .settings { margin:0 0 18px; padding:18px; background:var(--panel); border:1px solid var(--line); border-radius:12px; }
 .setup-notice { margin-bottom:18px; padding:18px; border:1px solid #a17d28; border-radius:12px; background:rgba(255,193,7,.08); }
-.setup-notice strong { color:#ffcf66; }
+.setup-notice strong { color:var(--notice); }
 .setup-notice p { margin:8px 0 0; font-size:14px; line-height:1.5; }
 .settings h2 { margin:0 0 14px; font-size:18px; }
 .settings-grid { display:grid; grid-template-columns:repeat(4,minmax(150px,1fr)); gap:14px; }
 .field { display:flex; flex-direction:column; gap:6px; }
 .field label { color:var(--muted); font-size:13px; }
 .field input[type="number"], .field select {
-  width:100%; padding:9px 10px; background:#111315; color:var(--text);
+  width:100%; padding:9px 10px; background:var(--input); color:var(--text);
   border:1px solid var(--line); border-radius:8px;
 }
 .check { display:flex; align-items:center; gap:9px; min-height:40px; }
@@ -651,7 +657,7 @@ h1 { font-size: 25px; margin: 0 0 5px; font-weight: 600; }
   grid-template-columns:repeat(auto-fit,minmax(230px,1fr));
   gap:8px 12px;
   padding:10px 12px;
-  background:#111315;
+  background:var(--input);
   border:1px solid var(--line);
   border-radius:8px;
   min-height:42px;
@@ -671,7 +677,7 @@ h1 { font-size: 25px; margin: 0 0 5px; font-weight: 600; }
 .location-update { margin-left:auto; flex-shrink:0; }
 .location-update-status { display:block; text-align:right; margin-top:8px; }
 .save-status { color:var(--muted); font-size:13px; }
-.error { border-color:#8b3a3a; color:#ef9a9a; margin-bottom:16px; }
+.error { border-color:#8b3a3a; color:var(--error); margin-bottom:16px; }
 @media (max-width:600px) {
   main { padding:14px; }
   header { grid-template-columns:1fr auto; }
@@ -695,42 +701,89 @@ h1 { font-size: 25px; margin: 0 0 5px; font-weight: 600; }
     <img class="header-logo" src="app_icon.png" alt="" width="52" height="52">
     <div class="header-title">
       <h1>HA Geocoded Tracker</h1>
-      <div class="subtitle">Die Standorte deiner Geräte auf einen Blick</div>
+      <div class="subtitle" data-i18n="Die Standorte deiner Geräte auf einen Blick">Die Standorte deiner Geräte auf einen Blick</div>
     </div>
   </div>
   <div class="header-right">
-    <button id="backButton" type="button">← Zurück zur App</button>
+    <button id="backButton" type="button" data-i18n="← Zurück zur App">← Zurück zur App</button>
   </div>
-  <div class="status" id="status">Lade …</div>
+  <div class="status" id="status" data-i18n="Lade …">Lade …</div>
 </header>
 <div id="error"></div>
 <section id="setupNotice" class="setup-notice" role="status" aria-live="polite" hidden>
-  <strong>Einmalig Home Assistant neu starten</strong>
-  <p>Damit deine Standortsensoren eingerichtet werden, starte Home Assistant einmal neu.
+  <strong data-i18n="Einmalig Home Assistant neu starten">Einmalig Home Assistant neu starten</strong>
+  <p data-i18n="Damit deine Standortsensoren eingerichtet werden, starte Home Assistant einmal neu.\n  Lass diese App dabei weiterlaufen. Der Hinweis verschwindet, sobald die Einrichtung abgeschlossen ist.">Damit deine Standortsensoren eingerichtet werden, starte Home Assistant einmal neu.
   Lass diese App dabei weiterlaufen. Der Hinweis verschwindet, sobald die Einrichtung abgeschlossen ist.</p>
 </section>
 <section class="settings">
-  <h2>Einstellungen</h2>
+  <h2 data-i18n="Einstellungen">Einstellungen</h2>
   <div class="settings-grid">
     <div class="field tracker-field">
-      <label>Zusätzliche Tracker</label>
+      <label data-i18n="Zusätzliche Tracker">Zusätzliche Tracker</label>
       <div id="extraTrackers" class="tracker-list">
-        <span class="subtitle">Lade verfügbare GPS-Tracker …</span>
+        <span class="subtitle" data-i18n="Lade verfügbare GPS-Tracker …">Lade verfügbare GPS-Tracker …</span>
       </div>
-      <span class="subtitle">iCloud-Tracker werden automatisch erkannt und müssen hier nicht ausgewählt werden.</span>
+      <span class="subtitle" data-i18n="iCloud-Tracker werden automatisch erkannt und müssen hier nicht ausgewählt werden.">iCloud-Tracker werden automatisch erkannt und müssen hier nicht ausgewählt werden.</span>
     </div>
   </div>
   <div class="settings-footer">
-    <button class="primary" id="saveSettings" type="button">Speichern</button>
+    <button class="primary" id="saveSettings" type="button" data-i18n="Speichern">Speichern</button>
     <span class="save-status" id="saveStatus"></span>
-    <button class="location-update" id="locationUpdate" type="button">Location update</button>
+    <button class="location-update" id="locationUpdate" type="button" data-i18n="Location update">Location update</button>
   </div>
   <span class="save-status location-update-status" id="locationUpdateStatus" role="status"></span>
 </section>
 <div class="grid" id="grid"></div>
-<p class="subtitle">Adressdaten: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a> · <a href="https://operations.osmfoundation.org/policies/nominatim/" target="_blank" rel="noopener">Nominatim-Nutzungsbedingungen</a></p>
+<details class="settings"><summary data-i18n="Info und Hilfe">Info und Hilfe</summary>
+<h3 data-i18n="Einrichtung">Einrichtung</h3><p data-i18n="Richte iCloud in Home Assistant ein. Starte diese App und danach Home Assistant einmal neu. Lass die App dabei weiterlaufen. Nach Companion-Updates erinnert dich Home Assistant an einen nötigen Neustart.">Richte iCloud in Home Assistant ein. Starte diese App und danach Home Assistant einmal neu. Lass die App dabei weiterlaufen. Nach Companion-Updates erinnert dich Home Assistant an einen nötigen Neustart.</p>
+<h3 data-i18n="Verwendung">Verwendung</h3><p data-i18n="iCloud-Geräte erscheinen automatisch. Wähle weitere GPS-Tracker aus und speichere die Auswahl. Die Standortaktualisierung fragt alle geladenen iCloud-Konten ab. Der Hinweis verschwindet nach der Core-Antwort, spätestens nach 30 Sekunden; das garantiert keinen neuen Standort eines ausgeschalteten Geräts.">iCloud-Geräte erscheinen automatisch. Wähle weitere GPS-Tracker aus und speichere die Auswahl. Die Standortaktualisierung fragt alle geladenen iCloud-Konten ab. Der Hinweis verschwindet nach der Core-Antwort, spätestens nach 30 Sekunden; das garantiert keinen neuen Standort eines ausgeschalteten Geräts.</p>
+<h3 data-i18n="Offline-Geräte">Offline-Geräte</h3><p data-i18n="Der letzte Standort und die Zone bleiben bis zu zwölf Stunden erhalten. Danach wird der Sensor nicht verfügbar; die ID bleibt erhalten. Ein Neustart verlängert die Frist nicht. Bei bestätigter Registry-Entfernung oder Abwahl eines Zusatztrackers wird der Sensor entfernt.">Der letzte Standort und die Zone bleiben bis zu zwölf Stunden erhalten. Danach wird der Sensor nicht verfügbar; die ID bleibt erhalten. Ein Neustart verlängert die Frist nicht. Bei bestätigter Registry-Entfernung oder Abwahl eines Zusatztrackers wird der Sensor entfernt.</p>
+<h3 data-i18n="Sprache und Darstellung">Sprache und Darstellung</h3><p data-i18n="Sprache und Hell-/Dunkelmodus folgen deinem HA-Profil. Falls diese Einstellungen nicht erreichbar sind, gelten Browsersprache und Systemdesign. Nicht unterstützte Sprachen verwenden Englisch. Gerätenamen, Adressen, Zonen und technische IDs bleiben unverändert.">Sprache und Hell-/Dunkelmodus folgen deinem HA-Profil. Falls diese Einstellungen nicht erreichbar sind, gelten Browsersprache und Systemdesign. Nicht unterstützte Sprachen verwenden Englisch. Gerätenamen, Adressen, Zonen und technische IDs bleiben unverändert.</p>
+<h3 data-i18n="Datenschutz und fehlende Adressen">Datenschutz und fehlende Adressen</h3><p data-i18n="Zur Adresssuche werden nur Koordinaten an den Kartendienst gesendet, standardmäßig OpenStreetMap Nominatim. Namen und HA-Zugangsdaten werden nicht übertragen. Fehlende Adressen können durch unvollständige Kartendaten entstehen; vorübergehende Fehler werden automatisch erneut versucht.">Zur Adresssuche werden nur Koordinaten an den Kartendienst gesendet, standardmäßig OpenStreetMap Nominatim. Namen und HA-Zugangsdaten werden nicht übertragen. Fehlende Adressen können durch unvollständige Kartendaten entstehen; vorübergehende Fehler werden automatisch erneut versucht.</p>
+</details>
+
+<p class="subtitle"><span data-i18n="Adressdaten:">Adressdaten:</span> <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a> · <a href="https://operations.osmfoundation.org/policies/nominatim/" target="_blank" rel="noopener" data-i18n="Nominatim-Nutzungsbedingungen">Nominatim-Nutzungsbedingungen</a></p>
 </main>
 <script>
+
+const normalizeText = value => Array.from(String(value ?? ""), c => c.trim() ? c : " ").join("").split(" ").filter(Boolean).join(" ");
+const TRANSLATIONS = Object.fromEntries(Object.entries(__TRANSLATIONS__).map(([language, texts]) =>
+  [language, Object.fromEntries(Object.entries(texts).map(([key, value]) => [normalizeText(key), value]))]
+));
+let uiLanguage = "de";
+let lastData = null;
+let preferenceSignature = null;
+function tr(key) { return TRANSLATIONS[uiLanguage]?.[normalizeText(key)] || TRANSLATIONS.en[normalizeText(key)] || key; }
+function syncPreferences() {
+  let language = navigator.language || "en";
+  let dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+  try {
+    const hass = window.parent.document.querySelector("home-assistant")?.hass;
+    if (hass) {
+      language = hass.locale?.language || hass.language || language;
+      if (typeof hass.themes?.darkMode === "boolean") dark = hass.themes.darkMode;
+    }
+  } catch { /* Standalone or cross-origin: use browser preferences. */ }
+  language = String(language).toLowerCase().split(/[-_]/)[0];
+  if (!Object.hasOwn(TRANSLATIONS, language)) language = "en";
+  const signature = language + ":" + dark;
+  if (signature === preferenceSignature) return;
+  const languageChanged = uiLanguage !== language;
+  uiLanguage = language;
+  preferenceSignature = signature;
+  document.documentElement.lang = language;
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  document.querySelectorAll("[data-i18n]").forEach(el => {
+    el.textContent = tr(el.dataset.i18n);
+  });
+  if (languageChanged) {
+    settingsSignature = null;
+    if (document.getElementById("saveSettings").disabled) document.getElementById("saveStatus").textContent = tr("Speichere …");
+    if (document.getElementById("locationUpdate").disabled) document.getElementById("locationUpdateStatus").textContent = tr("iCloud wird abgefragt …");
+  }
+  if (lastData) render(lastData);
+}
+
 const esc = (v) => String(v ?? "—")
   .replaceAll("&", "&amp;")
   .replaceAll("<", "&lt;")
@@ -742,10 +795,12 @@ function localTime(value, timeZone) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "—";
   try {
-    const parts = new Intl.DateTimeFormat("de-DE", {
+    const formatter = new Intl.DateTimeFormat(uiLanguage, {
       timeZone, day: "2-digit", month: "2-digit", year: "numeric",
       hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"
-    }).formatToParts(date);
+    });
+    if (uiLanguage !== "de") return formatter.format(date);
+    const parts = formatter.formatToParts(date);
     const p = Object.fromEntries(parts.map(part => [part.type, part.value]));
     return `${p.day}.${p.month}.${p.year}, ${p.hour}:${p.minute}:${p.second}`;
   } catch {
@@ -762,6 +817,7 @@ let refreshing = false;
 document.getElementById("extraTrackers").addEventListener("change", () => { settingsDirty = true; });
 
 function render(data) {
+  lastData = data;
   const status = document.getElementById("status");
   const trackers = Object.values(data.trackers || {});
   appSlug = data.app_slug || appSlug;
@@ -771,12 +827,12 @@ function render(data) {
     const candidates = data.available_extra_trackers || [];
     const holder = document.getElementById("extraTrackers");
     if (!candidates.length) {
-      holder.innerHTML = '<span class="subtitle">Keine weiteren GPS-Tracker gefunden.</span>';
+      holder.innerHTML = '<span class="subtitle">'+esc(tr("Keine weiteren GPS-Tracker gefunden."))+'</span>';
     } else {
       holder.innerHTML = candidates.map(t => {
         const checked = selected.has(t.entity_id) ? " checked" : "";
         const disabled = t.available || selected.has(t.entity_id) ? "" : " disabled";
-        const suffix = t.available ? "" : " · aktuell ohne GPS";
+        const suffix = t.available ? "" : tr(" · aktuell ohne GPS");
         return '<label class="tracker-option">'+
           '<input type="checkbox" class="extra-tracker" value="'+esc(t.entity_id)+'"'+checked+disabled+'>'+
           '<span>'+esc(t.name)+suffix+'<small>'+esc(t.entity_id)+'</small></span>'+
@@ -785,8 +841,8 @@ function render(data) {
     }
     settingsSignature = signature;
   }
-  status.textContent = trackers.length + " Tracker · Letzte Prüfung: " + localTime(data.last_scan, data.time_zone);
-  document.getElementById("error").innerHTML = data.error ? '<div class="error">'+esc(data.error)+'</div>' : "";
+  status.textContent = trackers.length + " " + tr("Tracker") + " · " + tr("Letzte Prüfung:") + " " + localTime(data.last_scan, data.time_zone);
+  document.getElementById("error").innerHTML = data.error ? '<div class="error">'+esc(tr("Standortdaten konnten nicht geladen werden."))+'</div>' : "";
   document.getElementById("setupNotice").hidden =
     !(
       data.restart_required &&
@@ -795,7 +851,7 @@ function render(data) {
     );
   const grid = document.getElementById("grid");
   if (!trackers.length) {
-    grid.innerHTML = '<div class="empty">Noch keine passenden iCloud-GPS-Tracker gefunden.</div>';
+    grid.innerHTML = '<div class="empty">'+esc(tr("Noch keine passenden iCloud-GPS-Tracker gefunden."))+'</div>';
     return;
   }
   grid.innerHTML = trackers.map(t => {
@@ -804,21 +860,21 @@ function render(data) {
     return '<section class="card">'+
       '<div class="card-head"><h2>'+esc(t.source_name)+'</h2><div class="entity">'+esc(t.source_entity_id)+'</div></div>'+
       '<div class="rows">'+
-      row("Erzeugter Sensor", t.target_entity_id, "sensor")+
-      row("Sensorzustand", t.sensor_state)+
-      row("Sensorstatus", t.sensor_status)+
-      (t.location_stale ? row("Quelle nicht verfügbar seit", localTime(t.offline_since, data.time_zone)) : "")+
-      (t.location_stale ? row("Aufbewahrt bis", localTime(t.retention_expires_at, data.time_zone)) : "")+
-      row("Letzte brauchbare Quellenmeldung", localTime(t.last_valid_source_at, data.time_zone))+
-      row("Adresse", t.name)+
-      row("Straße", t.thoroughfare)+
-      row("Hausnummer", t.house_number)+
-      row("PLZ / Ort", String(t.postal_code)+" "+String(t.locality))+
-      row("Zone", t.zone)+
-      row("Koordinaten", coords)+
-      row("GPS-Genauigkeit", accuracy)+
-      row("Letzte erfolgreiche Adressabfrage", localTime(t.last_geocoded, data.time_zone))+
-      (t.geocoding_error && t.geocoding_error !== "—" && !t.location_stale ? row("Hinweis", "Die Adresse wird automatisch erneut abgefragt.") : "")+
+      row(tr("Erzeugter Sensor"), t.target_entity_id, "sensor")+
+      row(tr("Sensorzustand"), t.sensor_state)+
+      row(tr("Sensorstatus"), tr(t.sensor_status))+
+      (t.location_stale ? row(tr("Quelle nicht verfügbar seit"), localTime(t.offline_since, data.time_zone)) : "")+
+      (t.location_stale ? row(tr("Aufbewahrt bis"), localTime(t.retention_expires_at, data.time_zone)) : "")+
+      row(tr("Letzte brauchbare Quellenmeldung"), localTime(t.last_valid_source_at, data.time_zone))+
+      row(tr("Adresse"), t.name)+
+      row(tr("Straße"), t.thoroughfare)+
+      row(tr("Hausnummer"), t.house_number)+
+      row(tr("PLZ / Ort"), String(t.postal_code)+" "+String(t.locality))+
+      row(tr("Zone"), t.zone)+
+      row(tr("Koordinaten"), coords)+
+      row(tr("GPS-Genauigkeit"), accuracy)+
+      row(tr("Letzte erfolgreiche Adressabfrage"), localTime(t.last_geocoded, data.time_zone))+
+      (t.geocoding_error && t.geocoding_error !== "—" && !t.location_stale ? row(tr("Hinweis"), tr("Die Adresse wird automatisch erneut abgefragt.")) : "")+
       '</div></section>';
   }).join("");
 }
@@ -837,7 +893,7 @@ document.getElementById("saveSettings").addEventListener("click", async () => {
   const button = document.getElementById("saveSettings");
   button.disabled = true;
   settingsDirty = true;
-  saveStatus.textContent = "Speichere …";
+  saveStatus.textContent = tr("Speichere …");
   const payload = {
     extra_trackers: Array.from(document.querySelectorAll(".extra-tracker:checked")).map(el => el.value)
   };
@@ -849,12 +905,12 @@ document.getElementById("saveSettings").addEventListener("click", async () => {
     });
     const data = await r.json();
     if (!r.ok || !data.ok) throw new Error(data.error || ("HTTP " + r.status));
-    saveStatus.textContent = "Gespeichert";
+    saveStatus.textContent = tr("Gespeichert");
     settingsDirty = false;
     settingsSignature = null;
     await refresh();
   } catch (e) {
-    saveStatus.textContent = "Fehler: " + e;
+    saveStatus.textContent = tr("Einstellungen konnten nicht gespeichert werden.");
   } finally {
     button.disabled = false;
   }
@@ -866,7 +922,7 @@ document.getElementById("locationUpdate").addEventListener("click", async () => 
   const status = document.getElementById("locationUpdateStatus");
   const controller = new AbortController();
   button.disabled = true;
-  status.textContent = "iCloud wird abgefragt …";
+  status.textContent = tr("iCloud wird abgefragt …");
   const fallback = setTimeout(() => {
     status.textContent = "";
     controller.abort();
@@ -877,7 +933,7 @@ document.getElementById("locationUpdate").addEventListener("click", async () => 
     if (!response.ok || !data.ok) throw new Error();
     status.textContent = "";
   } catch {
-    status.textContent = controller.signal.aborted ? "" : "Standortaktualisierung fehlgeschlagen";
+    status.textContent = controller.signal.aborted ? "" : tr("Standortaktualisierung fehlgeschlagen");
   } finally {
     clearTimeout(fallback);
     button.disabled = false;
@@ -892,17 +948,25 @@ async function refresh() {
     if (!r.ok) throw new Error("HTTP " + r.status);
     render(await r.json());
   } catch (e) {
-    document.getElementById("error").innerHTML = '<div class="error">Status konnte nicht geladen werden: '+esc(e)+'</div>';
+    document.getElementById("error").innerHTML = '<div class="error">'+esc(tr("Status konnte nicht geladen werden:"))+'</div>';
   } finally {
     refreshing = false;
   }
 }
+syncPreferences();
+setInterval(syncPreferences, 1000);
 refresh();
 setInterval(refresh, 5000);
 </script>
 </body>
 </html>
 """
+
+
+INGRESS_HTML = INGRESS_HTML.replace(
+    "__TRANSLATIONS__",
+    Path(__file__).with_name("ingress_translations.json").read_text(encoding="utf-8"),
+)
 
 
 class IngressHandler(BaseHTTPRequestHandler):

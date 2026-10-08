@@ -1,0 +1,16 @@
+{
+  "configuration": {
+    "extra_trackers": {
+      "name": "Tracker aggiuntivi",
+      "description": "Altri tracker GPS da includere. I tracker iCloud vengono rilevati automaticamente."
+    },
+    "log_level": {
+      "name": "Livello di registrazione",
+      "description": "Livello di dettaglio del registro dell’app."
+    },
+    "geocoding_url": {
+      "name": "URL di geocodifica",
+      "description": "URL del servizio di geocodifica inversa (compatibile con Nominatim)."
+    }
+  }
+}

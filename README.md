@@ -1,49 +1,34 @@
 # HA Geocoded Tracker
 
-**Wo ist dein iPhone? Eine Adresse sagt mehr als Koordinaten.**
+**Turn your iCloud device locations into readable addresses.**
 
-HA Geocoded Tracker ergänzt deine iCloud-Geräte in Home Assistant um eine
-lesbare Standortanzeige: Straße, Hausnummer, Postleitzahl und Ort. Befindet
-sich ein Gerät in einer deiner Home-Assistant-Zonen, erscheint deren Name –
-zum Beispiel „Zuhause“, „Arbeit“ oder „Schule“.
+HA Geocoded Tracker adds location sensors with street, house number, postal code and city. Inside a Home Assistant zone, the sensor shows its name instead.
 
-## Das bietet die App
+## Features
 
-- Erkennt deine iCloud-Geräte automatisch.
-- Ergänzt jedes Gerät um einen Standortsensor für Dashboards und Automationen.
-- Zeigt Standorte und Adressen in einer übersichtlichen Benutzeroberfläche.
-- Erlaubt auf Wunsch die Auswahl weiterer Standort-Tracker.
-- Behält bei vorübergehenden Abfrageproblemen die letzte bekannte Adresse.
+- Automatically discovers iCloud device trackers; optional additional GPS trackers.
+- Real companion sensor entities for dashboards and automations.
+- Retains the last known location and zone for up to twelve hours when a device is offline.
+- Manual location refresh through Home Assistant’s `icloud.update` action.
+- English, German, French, Spanish, Italian, Dutch and Polish across the interface, app options, companion setup and restart notices.
+- Automatic language and light/dark appearance from the signed-in Home Assistant profile. Browser language and system appearance serve as fallback; unsupported languages use English.
+- Localized **Info and help** inside the app UI. Home Assistant’s native README/documentation tabs serve fixed Markdown files, so those contain multilingual information rather than automatic language switching.
 
-## So startest du
+## Installation
 
-Voraussetzung: Deine Geräte sind über die iCloud-Integration in Home Assistant
-eingerichtet und liefern einen Standort.
+Requires Home Assistant with Supervisor and the iCloud integration supplying location data.
 
-1. Öffne **Einstellungen → Apps → App installieren → ⋮ → Repositories** und füge diese Adresse hinzu:
+1. Under **Settings → Apps → Install app → ⋮ → Repositories**, add `https://github.com/criticallimit/HA-Geocoded-Tracker`.
+2. Install and start **HA Geocoded Tracker**.
+3. Restart Home Assistant once while keeping the app running.
+4. Open the app UI. Your devices appear as their location data becomes available.
 
-   `https://github.com/criticallimit/HA-Geocoded-Tracker`
+After companion updates, follow Home Assistant’s restart notice. Version 0.1.41 updates the companion translations and requires one Core restart. Existing device names, addresses, zone names, entity IDs and technical sensor attributes are preserved.
 
-2. Installiere **HA Geocoded Tracker** und starte die App.
-3. Starte **Home Assistant einmal neu**, während die App weiterläuft.
-4. Öffne die **Benutzeroberfläche** der App. Deine Geräte erscheinen automatisch,
-   sobald ihre Standorte vorliegen.
+## Privacy and troubleshooting
 
-Die neuen Sensoren findest du auch bei den jeweiligen Geräten unter
-**Einstellungen → Geräte & Dienste**. Du kannst sie direkt in Dashboards
-und Automationen verwenden.
+Only device coordinates are sent to the configured reverse-geocoding service (OpenStreetMap Nominatim by default). Home Assistant credentials and device names are not sent. Temporary lookup failures are retried automatically; incomplete map data may leave some address fields missing.
 
-## Gut zu wissen
+See **Info and help** in the app UI or the [documentation](geocoded_tracker/DOCS.md). [Report an issue](https://github.com/criticallimit/HA-Geocoded-Tracker/issues).
 
-Adressen können etwas verzögert erscheinen. Manche Orte haben keine vollständige
-Adresse in den Kartendaten. Nach Updates informiert Home Assistant dich, wenn
-ein Neustart nötig ist.
-
-Zur Adresssuche werden nur die Koordinaten an den eingestellten Kartendienst
-gesendet, standardmäßig OpenStreetMap Nominatim. Deine Home-Assistant-Zugangsdaten
-oder Namen und weitere Daten werden dabei nicht weitergegeben.
-
-[Hilfe bei Fragen oder Problemen](https://github.com/criticallimit/HA-Geocoded-Tracker/issues)
-· [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
-· [Nominatim-Nutzungsbedingungen](https://operations.osmfoundation.org/policies/nominatim/)
-· [MIT-Lizenz](LICENSE)
+[© OpenStreetMap contributors](https://www.openstreetmap.org/copyright) · [Nominatim usage policy](https://operations.osmfoundation.org/policies/nominatim/) · [MIT license](LICENSE)

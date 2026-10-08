@@ -1,3 +1,9 @@
+# 0.1.41
+
+- Ingress, App-Optionen und Companion-Einrichtung in Deutsch, Englisch, Französisch, Spanisch, Italienisch, Niederländisch und Polnisch.
+- Sprache und Hell-/Dunkelmodus aus den HA-Benutzereinstellungen übernehmen; Browser als Fallback.
+- App und Companion auf 0.1.41 aktualisiert; Home Assistant nach dem Update einmal neu starten.
+
 # 0.1.40
 
 - Tracker-Anzahl und letzte Prüfung auf Höhe des Untertitels anzeigen; Zurück-Link steht allein darüber.

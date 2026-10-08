@@ -1,0 +1,16 @@
+{
+  "configuration": {
+    "extra_trackers": {
+      "name": "Dodatkowe lokalizatory",
+      "description": "Dodatkowe lokalizatory GPS do uwzględnienia. Lokalizatory iCloud są wykrywane automatycznie."
+    },
+    "log_level": {
+      "name": "Poziom logowania",
+      "description": "Poziom szczegółowości dziennika aplikacji."
+    },
+    "geocoding_url": {
+      "name": "URL geokodowania",
+      "description": "URL usługi odwrotnego geokodowania (zgodnej z Nominatim)."
+    }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "configuration": {
+    "extra_trackers": {
+      "name": "Additional trackers",
+      "description": "Additional GPS device trackers to include. iCloud trackers are detected automatically."
+    },
+    "log_level": {
+      "name": "Log level",
+      "description": "Amount of detail written to the app log."
+    },
+    "geocoding_url": {
+      "name": "Geocoding URL",
+      "description": "Reverse-geocoding service URL (Nominatim-compatible)."
+    }
+  }
+}

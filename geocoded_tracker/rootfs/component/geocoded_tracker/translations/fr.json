@@ -1,0 +1,33 @@
+{
+  "title": "Geocoded Tracker",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Configurer Geocoded Tracker",
+        "description": "Configurez l’intégration complémentaire de l’application HA Geocoded Tracker."
+      },
+      "hassio_confirm": {
+        "title": "Geocoded Tracker détecté",
+        "description": "L’application HA Geocoded Tracker fournit cette intégration. Sélectionnez **Valider** pour la connecter à Home Assistant."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Geocoded Tracker est déjà configuré.",
+      "already_configured": "Geocoded Tracker est déjà configuré."
+    }
+  },
+  "issues": {
+    "restart_required": {
+      "title": "Redémarrage nécessaire",
+      "description": "L’intégration complémentaire Geocoded Tracker a été mise à jour vers la version {version}. Redémarrez Home Assistant pour activer les modifications.",
+      "fix_flow": {
+        "step": {
+          "confirm_restart": {
+            "title": "Redémarrage nécessaire",
+            "description": "Redémarrez Home Assistant pour terminer la mise à jour de l’intégration complémentaire Geocoded Tracker. Sélectionnez **Valider** pour redémarrer maintenant."
+          }
+        }
+      }
+    }
+  }
+}

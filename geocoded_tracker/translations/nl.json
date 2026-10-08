@@ -1,0 +1,16 @@
+{
+  "configuration": {
+    "extra_trackers": {
+      "name": "Extra trackers",
+      "description": "Extra GPS-trackers om op te nemen. iCloud-trackers worden automatisch herkend."
+    },
+    "log_level": {
+      "name": "Logniveau",
+      "description": "Hoeveelheid details in het app-logboek."
+    },
+    "geocoding_url": {
+      "name": "Geocoding-URL",
+      "description": "URL van de dienst voor omgekeerde geocodering (compatibel met Nominatim)."
+    }
+  }
+}

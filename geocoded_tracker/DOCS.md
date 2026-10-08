@@ -1,75 +1,157 @@
-# HA Geocoded Tracker verwenden
+# HA Geocoded Tracker
 
-Die App macht aus dem Standort deiner iCloud-Geräte eine lesbare Adresse.
-Für jedes Gerät entsteht ein Standortsensor, den du in Dashboards und
-Automationen verwenden kannst. In einer Home-Assistant-Zone zeigt er deren
-Namen, außerhalb die Adresse.
+The native Home Assistant documentation tab serves a fixed document. Open the app UI and expand **Info and help** for help that follows your Home Assistant language automatically.
 
-## Einmal einrichten
+## Deutsch
 
-1. Richte deine Geräte über die **iCloud-Integration** in Home Assistant ein.
-   Stelle sicher, dass ein Standort angezeigt wird.
-2. Starte **HA Geocoded Tracker**.
-3. Starte **Home Assistant einmal neu**. Lass die App dabei weiterlaufen.
-4. Öffne die **Benutzeroberfläche** der App.
+### Einrichtung
 
-Deine iCloud-Geräte werden automatisch übernommen. Die Standortsensoren
-findest du auch bei den jeweiligen Geräten unter **Einstellungen → Geräte & Dienste**.
-Bei der Erstinstallation erinnert dich die Benutzeroberfläche an den Neustart.
-Der Hinweis verschwindet, sobald die Einrichtung abgeschlossen ist.
+Richte iCloud in Home Assistant ein. Starte diese App und danach Home Assistant einmal neu. Lass die App dabei weiterlaufen. Nach Companion-Updates erinnert dich Home Assistant an einen nötigen Neustart.
 
-## Im Alltag
+### Verwendung
 
-Die Übersicht zeigt deine Geräte, deren Adressen und die letzte erfolgreiche
-Adressabfrage. Unter **Zusätzliche Tracker** kannst du weitere Standort-Tracker
-auswählen und mit **Speichern** übernehmen. Für iCloud-Geräte ist keine Auswahl nötig.
+iCloud-Geräte erscheinen automatisch. Wähle weitere GPS-Tracker aus und speichere die Auswahl. Die Standortaktualisierung fragt alle geladenen iCloud-Konten ab. Der Hinweis verschwindet nach der Core-Antwort, spätestens nach 30 Sekunden; das garantiert keinen neuen Standort eines ausgeschalteten Geräts.
 
-Nach Updates informiert Home Assistant dich, falls ein Neustart erforderlich ist.
-Deine vorhandenen Sensoren bleiben erhalten.
+### Offline-Geräte
 
-## Wenn ein Gerät offline ist
+Der letzte Standort und die Zone bleiben bis zu zwölf Stunden erhalten. Danach wird der Sensor nicht verfügbar; die ID bleibt erhalten. Ein Neustart verlängert die Frist nicht. Bei bestätigter Registry-Entfernung oder Abwahl eines Zusatztrackers wird der Sensor entfernt.
 
-Der Sensor behält bei vorübergehend fehlender oder nicht verfügbarer Quelle den
-letzten bekannten Standort und die letzte Zone für **bis zu zwölf Stunden**.
-Die Übersicht kennzeichnet den gespeicherten Standort und zeigt Beginn und Ende
-der Aufbewahrungsfrist. Das gilt auch für iCloud-Geräte mit dem Status `offline`,
-die weiterhin alte Koordinaten liefern.
+### Sprache und Darstellung
 
-Nach zwölf Stunden wird der Sensor **nicht verfügbar**. Seine Entität bleibt
-erhalten, damit Dashboards und Automationen weiterhin auf dieselbe ID verweisen.
-Sobald die Quelle wieder brauchbare Daten liefert, wird derselbe Sensor aktiv.
-Ein Home-Assistant-Neustart verlängert eine bereits gespeicherte Frist nicht.
-Beim ersten Update können alte Daten ohne verlässlichen Quellenzeitpunkt nicht
-für weitere zwölf Stunden freigegeben werden; der Sensor wartet dann auf die Quelle.
+Sprache und Hell-/Dunkelmodus folgen deinem HA-Profil. Falls diese Einstellungen nicht erreichbar sind, gelten Browsersprache und Systemdesign. Nicht unterstützte Sprachen verwenden Englisch. Gerätenamen, Adressen, Zonen und technische IDs bleiben unverändert.
 
-Die Attribute `source_status`, `location_stale`, `offline_since`,
-`retention_expires_at`, `retention_expired` und `last_valid_source_at` machen den
-Zustand auch für Automationen zugänglich. Für Entscheidungen über einen aktuellen
-Aufenthaltsort immer zusätzlich `location_stale == false` prüfen.
-`last_geocoded` bleibt der Zeitpunkt der letzten erfolgreichen Adressauflösung.
-Die letzte brauchbare Quellenmeldung ist keine Garantie für einen neuen GPS-Fix.
+### Datenschutz und fehlende Adressen
 
-Eine Umbenennung der Quelle behält die Sensor-ID bei. Bei bestätigter Entfernung
-der Quelle aus der Home-Assistant-Entity-Registry oder bewusster Abwahl eines
-Zusatztrackers wird der erzeugte Sensor entfernt. Deaktivieren einer Quelle
-bewahrt dessen Sensor, setzt ihn aber auf nicht verfügbar.
-Eine Änderung der Apple-Familienfreigabe allein kann diese Integration nicht
-zuverlässig erkennen, solange Home Assistant die Quelle weiterführt.
+Zur Adresssuche werden nur Koordinaten an den Kartendienst gesendet, standardmäßig OpenStreetMap Nominatim. Namen und HA-Zugangsdaten werden nicht übertragen. Fehlende Adressen können durch unvollständige Kartendaten entstehen; vorübergehende Fehler werden automatisch erneut versucht.
 
-## Wenn eine Adresse fehlt
+## English
 
-Prüfe zuerst, ob das Gerät in Home Assistant einen aktuellen Standort liefert.
-Eine Adresse kann etwas verzögert erscheinen. Bei vorübergehenden Problemen
-wiederholt die App die Abfrage automatisch und behält die letzte bekannte Adresse.
-Einzelne Angaben fehlen auch dann, wenn sie in den Kartendaten nicht vorhanden sind.
+### Setup
 
-## Deine Standortdaten
+Set up iCloud in Home Assistant. Start this app, then restart Home Assistant once. Keep the app running. Home Assistant reminds you when a companion update requires a restart.
 
-Die Gerätekoordinaten werden zur Adresssuche an den eingestellten Kartendienst
-gesendet, standardmäßig OpenStreetMap Nominatim. Deine Home-Assistant-Zugangsdaten
-werden dabei nicht weitergegeben.
+### Usage
 
-[Fragen oder Probleme melden](https://github.com/criticallimit/HA-Geocoded-Tracker/issues)
-· [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
-· [Nominatim-Nutzungsbedingungen](https://operations.osmfoundation.org/policies/nominatim/)
-· [MIT-Lizenz](https://github.com/criticallimit/HA-Geocoded-Tracker/blob/main/LICENSE)
+iCloud devices appear automatically. Select additional GPS trackers and save your selection. Location update queries all loaded iCloud accounts. The progress hint clears after the Core response or after 30 seconds; this does not guarantee a new location from a powered-off device.
+
+### Offline devices
+
+The last location and zone are retained for up to twelve hours. Then the sensor becomes unavailable; its ID is retained. Restarting does not extend the deadline. Confirmed source removal from the registry or deselecting an extra tracker removes its sensor.
+
+### Language and appearance
+
+Language and light/dark mode follow your HA profile. If these settings cannot be read, browser language and system appearance are used. Unsupported languages fall back to English. Device names, addresses, zones and technical IDs remain unchanged.
+
+### Privacy and missing addresses
+
+Only coordinates are sent to the address lookup service, OpenStreetMap Nominatim by default. Names and HA credentials are not sent. Missing addresses may result from incomplete map data; temporary failures are retried automatically.
+
+## Français
+
+### Configuration
+
+Configurez iCloud dans Home Assistant. Démarrez cette application, puis redémarrez Home Assistant une fois. Laissez l’application fonctionner. Home Assistant signale les mises à jour de l’intégration complémentaire nécessitant un redémarrage.
+
+### Utilisation
+
+Les appareils iCloud apparaissent automatiquement. Sélectionnez les autres traceurs GPS et enregistrez. L’actualisation interroge tous les comptes iCloud chargés. Le message disparaît après la réponse de Core ou après 30 secondes ; cela ne garantit pas une nouvelle position d’un appareil éteint.
+
+### Appareils hors ligne
+
+La dernière position et la zone sont conservées pendant douze heures maximum. Ensuite le capteur devient indisponible, mais son identifiant reste inchangé. Un redémarrage ne prolonge pas ce délai. Le retrait confirmé de la source du registre ou la désélection d’un traceur supplémentaire supprime son capteur.
+
+### Langue et apparence
+
+La langue et le mode clair/sombre suivent votre profil HA. Sinon, la langue du navigateur et le thème du système sont utilisés. Les langues non prises en charge utilisent l’anglais. Les noms, adresses, zones et identifiants techniques restent inchangés.
+
+### Confidentialité et adresses manquantes
+
+Seules les coordonnées sont envoyées au service de recherche d’adresse, OpenStreetMap Nominatim par défaut. Les noms et identifiants HA ne sont pas transmis. Des données cartographiques incomplètes peuvent expliquer les adresses manquantes ; les erreurs temporaires sont réessayées automatiquement.
+
+## Español
+
+### Configuración
+
+Configura iCloud en Home Assistant. Inicia esta aplicación y reinicia Home Assistant una vez. Mantén la aplicación en ejecución. Home Assistant avisa cuando una actualización de la integración complementaria requiere reiniciar.
+
+### Uso
+
+Los dispositivos de iCloud aparecen automáticamente. Selecciona otros rastreadores GPS y guarda la selección. La actualización consulta todas las cuentas de iCloud cargadas. El aviso desaparece tras la respuesta de Core o a los 30 segundos; no garantiza una ubicación nueva de un dispositivo apagado.
+
+### Dispositivos sin conexión
+
+La última ubicación y zona se conservan hasta doce horas. Después el sensor pasa a no disponible, conservando su ID. Reiniciar no amplía el plazo. La eliminación confirmada de la fuente del registro o desmarcar un rastreador adicional elimina su sensor.
+
+### Idioma y apariencia
+
+El idioma y el modo claro/oscuro siguen tu perfil HA. Si no se pueden leer, se utilizan el idioma del navegador y la apariencia del sistema. Los idiomas no admitidos usan inglés. Los nombres, direcciones, zonas e identificadores técnicos no cambian.
+
+### Privacidad y direcciones ausentes
+
+Solo se envían coordenadas al servicio de direcciones, OpenStreetMap Nominatim de forma predeterminada. No se envían nombres ni credenciales HA. Los datos cartográficos incompletos pueden causar direcciones ausentes; los fallos temporales se reintentan automáticamente.
+
+## Italiano
+
+### Configurazione
+
+Configura iCloud in Home Assistant. Avvia questa app, poi riavvia Home Assistant una volta. Lascia l’app in esecuzione. Home Assistant segnala quando un aggiornamento dell’integrazione complementare richiede un riavvio.
+
+### Utilizzo
+
+I dispositivi iCloud appaiono automaticamente. Seleziona altri tracker GPS e salva. L’aggiornamento interroga tutti gli account iCloud caricati. L’avviso scompare dopo la risposta di Core o dopo 30 secondi; non garantisce una nuova posizione da un dispositivo spento.
+
+### Dispositivi offline
+
+L’ultima posizione e la zona vengono conservate per un massimo di dodici ore. Poi il sensore diventa non disponibile, mantenendo il proprio ID. Un riavvio non prolunga il termine. La rimozione confermata della sorgente dal registro o la deselezione di un tracker aggiuntivo rimuove il suo sensore.
+
+### Lingua e aspetto
+
+La lingua e la modalità chiara/scura seguono il tuo profilo HA. Se non sono accessibili, si usano la lingua del browser e l’aspetto del sistema. Le lingue non supportate usano l’inglese. Nomi, indirizzi, zone e ID tecnici rimangono invariati.
+
+### Privacy e indirizzi mancanti
+
+Solo le coordinate vengono inviate al servizio degli indirizzi, OpenStreetMap Nominatim per impostazione predefinita. Nomi e credenziali HA non vengono inviati. Dati cartografici incompleti possono causare indirizzi mancanti; gli errori temporanei vengono ritentati automaticamente.
+
+## Nederlands
+
+### Instellen
+
+Stel iCloud in Home Assistant in. Start deze app en herstart Home Assistant één keer. Laat de app draaien. Home Assistant meldt wanneer een update van de bijbehorende integratie een herstart vereist.
+
+### Gebruik
+
+iCloud-apparaten verschijnen automatisch. Selecteer extra GPS-trackers en sla de selectie op. Locatie bijwerken vraagt alle geladen iCloud-accounts op. De melding verdwijnt na het Core-antwoord of na 30 seconden; dit garandeert geen nieuwe locatie van een uitgeschakeld apparaat.
+
+### Offline apparaten
+
+De laatste locatie en zone blijven maximaal twaalf uur bewaard. Daarna wordt de sensor niet beschikbaar; de ID blijft behouden. Een herstart verlengt de termijn niet. Bevestigde verwijdering van de bron uit het register of het deselecteren van een extra tracker verwijdert de sensor.
+
+### Taal en uiterlijk
+
+Taal en lichte/donkere modus volgen je HA-profiel. Als deze niet bereikbaar zijn, gelden browsertaal en systeemthema. Niet-ondersteunde talen gebruiken Engels. Namen, adressen, zones en technische IDs blijven ongewijzigd.
+
+### Privacy en ontbrekende adressen
+
+Alleen coördinaten worden naar de adresdienst gestuurd, standaard OpenStreetMap Nominatim. Namen en HA-inloggegevens worden niet verstuurd. Onvolledige kaartgegevens kunnen ontbrekende adressen veroorzaken; tijdelijke fouten worden automatisch opnieuw geprobeerd.
+
+## Polski
+
+### Konfiguracja
+
+Skonfiguruj iCloud w Home Assistant. Uruchom aplikację, a następnie ponownie uruchom Home Assistant. Pozostaw aplikację uruchomioną. Home Assistant informuje, gdy aktualizacja integracji towarzyszącej wymaga restartu.
+
+### Użytkowanie
+
+Urządzenia iCloud pojawiają się automatycznie. Wybierz dodatkowe lokalizatory GPS i zapisz wybór. Odświeżanie odpytuje wszystkie załadowane konta iCloud. Komunikat znika po odpowiedzi Core lub po 30 sekundach; nie gwarantuje to nowej lokalizacji wyłączonego urządzenia.
+
+### Urządzenia offline
+
+Ostatnia lokalizacja i strefa są zachowywane przez maksymalnie dwanaście godzin. Następnie czujnik staje się niedostępny, ale zachowuje ID. Restart nie wydłuża terminu. Potwierdzone usunięcie źródła z rejestru lub odznaczenie dodatkowego lokalizatora usuwa jego czujnik.
+
+### Język i wygląd
+
+Język i jasny/ciemny motyw odpowiadają profilowi HA. Gdy ustawienia są niedostępne, używany jest język przeglądarki i motyw systemu. Nieobsługiwane języki używają angielskiego. Nazwy, adresy, strefy i techniczne ID pozostają bez zmian.
+
+### Prywatność i brakujące adresy
+
+Do usługi wyszukiwania adresów wysyłane są tylko współrzędne, domyślnie do OpenStreetMap Nominatim. Nazwy i dane logowania HA nie są wysyłane. Niepełne dane map mogą powodować brak adresów; błędy tymczasowe są automatycznie ponawiane.

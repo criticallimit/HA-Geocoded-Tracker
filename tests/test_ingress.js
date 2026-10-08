@@ -4,13 +4,16 @@ const fs = require("node:fs");
 const vm = require("node:vm");
 const path = require("node:path");
 const source = fs.readFileSync(path.join(__dirname, "../geocoded_tracker/rootfs/app.py"), "utf8");
-const script = source.split("<script>")[1].split("</script>")[0];
+const script = source.split("<script>")[1].split("</script>")[0].replace("__TRANSLATIONS__",
+  fs.readFileSync(path.join(__dirname, "../geocoded_tracker/rootfs/ingress_translations.json"), "utf8"));
 const elements = new Map();
 let requests = 0;
 const timers = new Map();
 let timerId = 0;
 const context = vm.createContext({
+  navigator: {language: "de-DE"},
   document: {
+    documentElement: {lang: "", dataset: {}},
     getElementById(id) {
       if (!elements.has(id)) elements.set(id, {
         innerHTML: "", textContent: "", listeners: {},
@@ -25,7 +28,7 @@ const context = vm.createContext({
   AbortController,
   setTimeout(callback, delay) { const id = ++timerId; timers.set(id, {callback, delay}); return id; },
   clearTimeout(id) { timers.delete(id); },
-  window: { history: {}, top: {} },
+  window: { history: {}, top: {}, parent: {document: {querySelector() { return null; }}}, matchMedia() { return {matches: true}; } },
 });
 vm.runInContext(script, context);
 assert.equal(context.localTime("2026-10-07T11:10:24.118634+00:00", "Europe/Berlin"), "07.10.2026, 13:10:24");
@@ -102,7 +105,7 @@ console.log("Ingress candidate refresh, unsaved choices, deselection, escaping a
 
 async function checkLocationUpdate() {
   assert.match(source, /\.location-update \{ margin-left:auto;/);
-  assert.match(source, /id="locationUpdate" type="button">Location update<\/button>/);
+  assert.match(source, /id="locationUpdate" type="button"[^>]*>Location update<\/button>/);
   assert.match(source, /id="locationUpdateStatus" role="status"/);
   const button = elements.get("locationUpdate");
   const status = context.document.getElementById("locationUpdateStatus");
@@ -157,4 +160,43 @@ async function checkLocationUpdate() {
   assert.equal(timers.size, 0);
   console.log("Location update layout, pending, success, failure and settings isolation checks passed");
 }
-checkLocationUpdate().catch(error => { console.error(error); process.exitCode = 1; });
+function checkPreferences() {
+  const catalog = JSON.parse(fs.readFileSync(path.join(__dirname, "../geocoded_tracker/rootfs/ingress_translations.json"), "utf8"));
+  const expectedLanguages = ["de", "en", "fr", "es", "it", "nl", "pl"];
+  assert.deepEqual(Object.keys(catalog).sort(), expectedLanguages.sort());
+  const keys = Object.keys(catalog.en).sort();
+  for (const language of expectedLanguages) {
+    assert.deepEqual(Object.keys(catalog[language]).sort(), keys, language + " must have all translations");
+    assert.ok(Object.values(catalog[language]).every(value => typeof value === "string" && value.length));
+  }
+  const staticElements = keys.map(key => ({dataset: {i18n: key}, textContent: ""}));
+  context.document.querySelectorAll = selector => selector === "[data-i18n]" ? staticElements : [];
+  let hass = {locale: {language: "fr-FR"}, themes: {darkMode: false}};
+  context.window.parent.document.querySelector = () => ({hass});
+  for (const language of expectedLanguages) {
+    hass.locale.language = language + "-XX";
+    context.syncPreferences();
+    assert.equal(context.document.documentElement.lang, language);
+    assert.equal(context.document.documentElement.dataset.theme, "light", "HA theme must override dark OS preference");
+    assert.equal(context.tr("Speichern"), catalog[language].Speichern);
+    assert.equal(context.tr("Adresse"), catalog[language].Adresse);
+    assert.equal(context.tr("Aktiv"), catalog[language].Aktiv);
+    assert.equal(context.tr("Info und Hilfe"), catalog[language]["Info und Hilfe"]);
+    assert.equal(staticElements.find(el => el.dataset.i18n === "Einstellungen").textContent, catalog[language].Einstellungen);
+    assert.equal(vm.runInContext("settingsDirty", context), true, "Language changes must preserve unsaved settings");
+  }
+  hass.themes.darkMode = true;
+  context.syncPreferences();
+  assert.equal(context.document.documentElement.dataset.theme, "dark");
+  hass.locale.language = "ja";
+  context.syncPreferences();
+  assert.equal(context.document.documentElement.lang, "en");
+  context.window.parent.document.querySelector = () => { throw new Error("cross-origin"); };
+  context.navigator.language = "nl-BE";
+  context.syncPreferences();
+  assert.equal(context.document.documentElement.lang, "nl");
+  assert.equal(context.document.documentElement.dataset.theme, "dark");
+  assert.equal(context.tr("device_tracker.custom"), "device_tracker.custom");
+  console.log("Seven-language completeness, HA preferences, live switching, dirty settings and browser fallback checks passed");
+}
+checkLocationUpdate().then(checkPreferences).catch(error => { console.error(error); process.exitCode = 1; });

@@ -1,0 +1,16 @@
+{
+  "configuration": {
+    "extra_trackers": {
+      "name": "Zusätzliche Tracker",
+      "description": "Weitere GPS-Gerätetracker einbeziehen. iCloud-Tracker werden automatisch erkannt."
+    },
+    "log_level": {
+      "name": "Protokollstufe",
+      "description": "Detailgrad der Meldungen im App-Protokoll."
+    },
+    "geocoding_url": {
+      "name": "Geocoding-URL",
+      "description": "URL des Dienstes zur Adressabfrage (Nominatim-kompatibel)."
+    }
+  }
+}
