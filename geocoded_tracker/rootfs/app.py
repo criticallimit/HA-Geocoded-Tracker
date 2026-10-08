@@ -662,6 +662,8 @@ h1 { font-size: 25px; margin: 0 0 5px; font-weight: 600; }
   word-break:break-all;
 }
 .settings-footer { display:flex; align-items:center; gap:12px; margin-top:14px; }
+.location-update { margin-left:auto; flex-shrink:0; }
+.location-update-status { display:block; text-align:right; margin-top:8px; }
 .save-status { color:var(--muted); font-size:13px; }
 .error { border-color:#8b3a3a; color:#ef9a9a; margin-bottom:16px; }
 @media (max-width:600px) {
@@ -713,7 +715,9 @@ h1 { font-size: 25px; margin: 0 0 5px; font-weight: 600; }
   <div class="settings-footer">
     <button class="primary" id="saveSettings" type="button">Speichern</button>
     <span class="save-status" id="saveStatus"></span>
+    <button class="location-update" id="locationUpdate" type="button">Location update</button>
   </div>
+  <span class="save-status location-update-status" id="locationUpdateStatus" role="status"></span>
 </section>
 <div class="grid" id="grid"></div>
 <p class="subtitle">Adressdaten: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a> · <a href="https://operations.osmfoundation.org/policies/nominatim/" target="_blank" rel="noopener">Nominatim-Nutzungsbedingungen</a></p>
@@ -848,6 +852,24 @@ document.getElementById("saveSettings").addEventListener("click", async () => {
   }
 });
 
+document.getElementById("locationUpdate").addEventListener("click", async () => {
+  const button = document.getElementById("locationUpdate");
+  if (button.disabled) return;
+  const status = document.getElementById("locationUpdateStatus");
+  button.disabled = true;
+  status.textContent = "Aktualisiere …";
+  try {
+    const response = await fetch("api/location-update", {method: "POST"});
+    const data = await response.json();
+    if (!response.ok || !data.ok) throw new Error();
+    status.textContent = "Standortaktualisierung angefordert";
+  } catch {
+    status.textContent = "Standortaktualisierung fehlgeschlagen";
+  } finally {
+    button.disabled = false;
+  }
+});
+
 async function refresh() {
   if (refreshing) return;
   refreshing = true;
@@ -913,6 +935,22 @@ class IngressHandler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         """Handle settings updates from the Ingress UI."""
         path = urllib.parse.urlparse(self.path).path.rstrip("/")
+        if path.endswith("/api/location-update"):
+            try:
+                # Core 2026.10.0 accepts an empty payload and updates all loaded
+                # iCloud accounts. No entity/config-entry target is supported.
+                request_json(
+                    f"{CORE_API}/services/icloud/update",
+                    method="POST",
+                    headers=core_headers(),
+                    payload={},
+                )
+            except AppError:
+                # Never return upstream response bodies or credentials to Ingress.
+                self._send_json(502, {"ok": False, "error": "Standortaktualisierung fehlgeschlagen"})
+                return
+            self._send_json(200, {"ok": True})
+            return
         if not (path.endswith("/api/options") or path == "/api/options"):
             self._send_json(404, {"ok": False, "error": "Not found"})
             return

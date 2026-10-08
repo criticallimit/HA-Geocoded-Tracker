@@ -94,3 +94,50 @@ assert.match(elements.get("grid").innerHTML, /Aufbewahrt bis/);
 assert.match(elements.get("grid").innerHTML, /08.10.2026, 08:00:00/);
 assert.equal(requests, 1, "Slow status requests must not overlap");
 console.log("Ingress candidate refresh, unsaved choices, deselection, escaping and overlapping request checks passed");
+
+async function checkLocationUpdate() {
+  assert.match(source, /\.location-update \{ margin-left:auto;/);
+  assert.match(source, /id="locationUpdate" type="button">Location update<\/button>/);
+  assert.match(source, /id="locationUpdateStatus" role="status"/);
+  const button = elements.get("locationUpdate");
+  const status = context.document.getElementById("locationUpdateStatus");
+  const click = button.listeners.click;
+  const savedMessage = context.document.getElementById("saveStatus").textContent;
+  vm.runInContext("settingsDirty = true", context);
+  let resolve;
+  let calls = 0;
+  context.fetch = (url, options) => {
+    calls++;
+    assert.equal(url, "api/location-update");
+    assert.equal(options.method, "POST");
+    assert.equal(options.headers, undefined, "Browser must not send Supervisor credentials");
+    return new Promise(done => { resolve = done; });
+  };
+  const pending = click();
+  assert.equal(button.disabled, true);
+  assert.equal(status.textContent, "Aktualisiere …");
+  await click();
+  assert.equal(calls, 1, "Repeated clicks must not overlap");
+  resolve({ok: true, json: async () => ({ok: true})});
+  await pending;
+  assert.equal(button.disabled, false);
+  assert.equal(status.textContent, "Standortaktualisierung angefordert");
+  assert.equal(vm.runInContext("settingsDirty", context), true);
+  assert.equal(elements.get("saveStatus").textContent, savedMessage);
+  for (const response of [
+    {ok: false, json: async () => ({ok: false, error: "private detail"})},
+    {ok: true, json: async () => ({ok: false})},
+    {ok: false, json: async () => { throw new Error("invalid JSON"); }},
+  ]) {
+    context.fetch = async () => response;
+    await click();
+    assert.equal(button.disabled, false);
+    assert.equal(status.textContent, "Standortaktualisierung fehlgeschlagen");
+  }
+  context.fetch = async () => { throw new Error("network failure"); };
+  await click();
+  assert.equal(button.disabled, false);
+  assert.equal(status.textContent, "Standortaktualisierung fehlgeschlagen");
+  console.log("Location update layout, pending, success, failure and settings isolation checks passed");
+}
+checkLocationUpdate().catch(error => { console.error(error); process.exitCode = 1; });
