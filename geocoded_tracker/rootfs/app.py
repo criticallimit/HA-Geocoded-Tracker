@@ -610,6 +610,9 @@ button {
 }
 button:hover { border-color:#586069; }
 button.primary { background:var(--accent); color:#07131a; border-color:var(--accent); font-weight:600; }
+#backButton { border:0; background:transparent; padding:0; border-radius:0; color:var(--muted); font-size:13px; white-space:nowrap; }
+#backButton:hover { color:var(--text); text-decoration:underline; }
+#backButton:focus-visible { outline:2px solid var(--accent); outline-offset:4px; }
 h1 { font-size: 25px; margin: 0 0 5px; font-weight: 600; }
 .subtitle { color: var(--muted); font-size: 14px; }
 .status { color: var(--muted); font-size: 13px; text-align:right; }

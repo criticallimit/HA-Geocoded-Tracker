@@ -1,3 +1,8 @@
+# 0.1.39
+
+- „Zurück zur App“ als dezenten Textlink ohne Buttonfläche anzeigen; Navigation unverändert.
+- Nur die App-Version erhöht; Companion bleibt auf 0.1.37.
+
 # 0.1.38
 
 - „Location update“ rechts neben Speichern fordert über das App-Backend eine iCloud-Standortaktualisierung an.
