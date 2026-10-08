@@ -20,7 +20,6 @@ from homeassistant.helpers.entity_platform import EntityPlatform
 async def check_retention(hass, sensor):
     hass.config_entries = ConfigEntries(hass, {})
     hass.state = CoreState.running
-    hass.config.set_time_zone("Europe/Berlin")
     await dr.async_load(hass)
     await er.async_load(hass)
     await restore_state.async_load(hass)
@@ -54,10 +53,10 @@ async def check_retention(hass, sensor):
     pending = []
     entry = SimpleNamespace(entry_id="retention_probe")
     entry.async_create_task = lambda hass, coro, name, **kwargs: hass.async_create_task(
-        coro
+        coro, **kwargs
     )
     entry.async_create_background_task = lambda hass, coro, name, **kwargs: (
-        hass.async_create_background_task(coro, name)
+        hass.async_create_background_task(coro, name, **kwargs)
     )
 
     async def settle():
