@@ -10,19 +10,18 @@ import logging
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
+from homeassistant import loader
+from homeassistant.bootstrap import async_load_base_functionality
 from homeassistant.config_entries import ConfigEntries
-from homeassistant.core import CoreState
-from homeassistant.helpers import device_registry as dr, entity_registry as er
-from homeassistant.helpers import restore_state
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import EntityPlatform
 
 
 async def check_retention(hass, sensor):
     hass.config_entries = ConfigEntries(hass, {})
-    hass.state = CoreState.running
-    await dr.async_load(hass)
-    await er.async_load(hass)
-    await restore_state.async_load(hass)
+    await loader.async_get_custom_components(hass)
+    assert await async_load_base_functionality(hass)
+    await hass.async_start()
     registry = er.async_get(hass)
     source = registry.async_get_or_create(
         "device_tracker", "icloud", "phone", suggested_object_id="mo"
