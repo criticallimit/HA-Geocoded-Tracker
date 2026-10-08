@@ -37,6 +37,7 @@ def entry(
     unique_id="source",
 ):
     return types.SimpleNamespace(
+        id="registry_" + entity_id,
         entity_id=entity_id,
         platform=platform,
         disabled_by=disabled_by,
@@ -64,6 +65,22 @@ class RegistryDouble:
     def async_get(self, entity_id):
         return self.entities.get(entity_id)
 
+    def async_remove(self, entity_id):
+        self.entities.pop(entity_id, None)
+
+    def async_update_entity(self, entity_id, **changes):
+        item = self.entities.pop(entity_id)
+        for key, value in changes.items():
+            setattr(
+                item,
+                {"new_entity_id": "entity_id", "new_unique_id": "unique_id"}.get(
+                    key, key
+                ),
+                value,
+            )
+        self.entities[item.entity_id] = item
+        return item
+
     def async_get_entity_id(self, domain, platform, unique_id):
         return next(
             (
@@ -87,6 +104,8 @@ class EntityDouble:
         self.remove_callbacks.append(action)
 
     async def async_remove(self):
+        for action in getattr(self, "remove_callbacks", []):
+            action()
         self.removed = True
 
     def async_write_ha_state(self):
@@ -100,6 +119,13 @@ class EntityDouble:
 class RestoreDouble:
     async def async_get_last_state(self):
         return None
+
+    async def async_get_last_sensor_data(self):
+        return None
+
+
+class RestoreSensorDouble(EntityDouble, RestoreDouble):
+    pass
 
 
 class SensorTests(unittest.IsolatedAsyncioTestCase):
@@ -115,11 +141,18 @@ class SensorTests(unittest.IsolatedAsyncioTestCase):
             "homeassistant.helpers.entity_platform",
             "homeassistant.helpers.event",
             "homeassistant.helpers.restore_state",
+            "homeassistant.helpers.storage",
+            "homeassistant.helpers.start",
             "selection_component",
         ]
         modules = {name: types.ModuleType(name) for name in names}
         modules["selection_component"].__path__ = [str(COMPONENT)]
         modules["homeassistant.components.sensor"].SensorEntity = EntityDouble
+        modules["homeassistant.components.sensor"].RestoreSensor = RestoreSensorDouble
+        modules["homeassistant.helpers.storage"].Store = object
+        modules["homeassistant.helpers.start"].async_at_started = lambda *args: (
+            lambda: None
+        )
         modules["homeassistant.config_entries"].ConfigEntry = object
         for name in ("Event", "HomeAssistant", "State"):
             setattr(modules["homeassistant.core"], name, object)
@@ -132,13 +165,25 @@ class SensorTests(unittest.IsolatedAsyncioTestCase):
         events.TrackStates = object
         events.async_track_state_change_event = lambda *args: lambda: None
         events.async_track_state_change_filtered = lambda *args: None
+        self.timers = []
+
+        def point(hass, action, when):
+            timer = types.SimpleNamespace(action=action, when=when, cancelled=False)
+            self.timers.append(timer)
+
+            def cancel():
+                timer.cancelled = True
+
+            return cancel
+
+        events.async_track_point_in_utc_time = point
         modules["homeassistant.helpers.restore_state"].RestoreEntity = RestoreDouble
         patcher = patch.dict(sys.modules, modules)
         patcher.start()
         self.addCleanup(patcher.stop)
         self.sensor = load_module("selection_component.sensor", COMPONENT / "sensor.py")
         self.hass = types.SimpleNamespace(
-            states=StatesDouble(), registry=RegistryDouble()
+            states=StatesDouble(), registry=RegistryDouble(), is_running=True
         )
         self.config_entries = {}
         self.hass.config_entries = types.SimpleNamespace(

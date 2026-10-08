@@ -84,5 +84,13 @@ context.render({...data, trackers: {mo: {source_name: "A&B", postal_code: "A&B",
 assert.match(elements.get("grid").innerHTML, /A&amp;B Town/);
 assert.doesNotMatch(elements.get("grid").innerHTML, /&amp;amp;/);
 context.refresh();
+context.render({...data, time_zone: "Europe/Berlin", trackers: {mo: {
+  source_name: "Mo", location_stale: true,
+  sensor_status: "Gerät offline; letzter bekannter Standort",
+  offline_since: "2026-10-07T18:00:00Z", retention_expires_at: "2026-10-08T06:00:00Z",
+}}});
+assert.match(elements.get("grid").innerHTML, /Gerät offline/);
+assert.match(elements.get("grid").innerHTML, /Aufbewahrt bis/);
+assert.match(elements.get("grid").innerHTML, /08.10.2026, 08:00:00/);
 assert.equal(requests, 1, "Slow status requests must not overlap");
 console.log("Ingress candidate refresh, unsaved choices, deselection, escaping and overlapping request checks passed");

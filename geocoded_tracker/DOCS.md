@@ -27,6 +27,35 @@ auswählen und mit **Speichern** übernehmen. Für iCloud-Geräte ist keine Ausw
 Nach Updates informiert Home Assistant dich, falls ein Neustart erforderlich ist.
 Deine vorhandenen Sensoren bleiben erhalten.
 
+## Wenn ein Gerät offline ist
+
+Der Sensor behält bei vorübergehend fehlender oder nicht verfügbarer Quelle den
+letzten bekannten Standort und die letzte Zone für **bis zu zwölf Stunden**.
+Die Übersicht kennzeichnet den gespeicherten Standort und zeigt Beginn und Ende
+der Aufbewahrungsfrist. Das gilt auch für iCloud-Geräte mit dem Status `offline`,
+die weiterhin alte Koordinaten liefern.
+
+Nach zwölf Stunden wird der Sensor **nicht verfügbar**. Seine Entität bleibt
+erhalten, damit Dashboards und Automationen weiterhin auf dieselbe ID verweisen.
+Sobald die Quelle wieder brauchbare Daten liefert, wird derselbe Sensor aktiv.
+Ein Home-Assistant-Neustart verlängert eine bereits gespeicherte Frist nicht.
+Beim ersten Update können alte Daten ohne verlässlichen Quellenzeitpunkt nicht
+für weitere zwölf Stunden freigegeben werden; der Sensor wartet dann auf die Quelle.
+
+Die Attribute `source_status`, `location_stale`, `offline_since`,
+`retention_expires_at`, `retention_expired` und `last_valid_source_at` machen den
+Zustand auch für Automationen zugänglich. Für Entscheidungen über einen aktuellen
+Aufenthaltsort immer zusätzlich `location_stale == false` prüfen.
+`last_geocoded` bleibt der Zeitpunkt der letzten erfolgreichen Adressauflösung.
+Die letzte brauchbare Quellenmeldung ist keine Garantie für einen neuen GPS-Fix.
+
+Eine Umbenennung der Quelle behält die Sensor-ID bei. Bei bestätigter Entfernung
+der Quelle aus der Home-Assistant-Entity-Registry oder bewusster Abwahl eines
+Zusatztrackers wird der erzeugte Sensor entfernt. Deaktivieren einer Quelle
+bewahrt dessen Sensor, setzt ihn aber auf nicht verfügbar.
+Eine Änderung der Apple-Familienfreigabe allein kann diese Integration nicht
+zuverlässig erkennen, solange Home Assistant die Quelle weiterführt.
+
 ## Wenn eine Adresse fehlt
 
 Prüfe zuerst, ob das Gerät in Home Assistant einen aktuellen Standort liefert.

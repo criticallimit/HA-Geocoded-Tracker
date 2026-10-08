@@ -42,6 +42,9 @@ async def main():
         await hass.async_block_till_done()
         remove()
         assert received == ["working"]
+        from ha_retention_smoke import check_retention
+
+        await check_retention(hass, sensor)
         print(
             "Companion imports and state callbacks work with installed Home Assistant Core"
         )

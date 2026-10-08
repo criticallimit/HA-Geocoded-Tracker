@@ -405,20 +405,24 @@ def find_trackers(
     states: list[dict[str, Any]],
     extra_trackers: set[str],
     icloud_trackers: set[str],
+    sensors: dict[str, str] | None = None,
 ) -> list[dict[str, Any]]:
-    """Find automatic iCloud trackers plus explicitly selected GPS trackers."""
+    """Include managed sources even when their live state or GPS is missing."""
     result: list[dict[str, Any]] = []
     seen: set[str] = set()
 
     for state in states:
         entity_id = str(state.get("entity_id") or "")
-        if not tracker_has_position(state):
+        if not tracker_has_position(state) and entity_id not in (sensors or {}):
             continue
-        if entity_id in icloud_trackers or entity_id in extra_trackers:
+        if entity_id in icloud_trackers or entity_id in extra_trackers or entity_id in (sensors or {}):
             if entity_id not in seen:
                 result.append(state)
                 seen.add(entity_id)
 
+    for source_id in sorted(sensors or {}):
+        if source_id not in seen:
+            result.append({"entity_id": source_id, "state": "unavailable", "attributes": {}})
     return result
 
 
@@ -470,6 +474,11 @@ def update_ingress_status(
     source_attrs = source.get("attributes") or {}
     source_id = str(source.get("entity_id") or "")
     target_attrs = (target or {}).get("attributes") or {}
+    stored_location = target_attrs.get("Location")
+    if not isinstance(stored_location, (list, tuple)) or len(stored_location) < 2:
+        stored_location = [None, None]
+    source_status = target_attrs.get("source_status")
+    stale = bool(target_attrs.get("location_stale"))
     zones = target_attrs.get("Zones")
     zone_text = (
         ", ".join(str(item) for item in zones) if isinstance(zones, list) else ""
@@ -486,14 +495,29 @@ def update_ingress_status(
             if target is None
             else "Nicht geladen (wiederhergestellt)"
             if target_attrs.get("restored")
+            else "Quelle deaktiviert"
+            if source_status == "disabled"
+            else "Quelle nicht verfügbar; Aufbewahrungsfrist abgelaufen"
+            if target_attrs.get("retention_expired")
+            else "Warte auf Quelle nach Neustart; letzter bekannter Standort"
+            if source_status == "restoring"
+            else "Gerät offline; letzter bekannter Standort (max. 12 Stunden)"
+            if source_status == "offline"
+            else "Quelle nicht verfügbar; letzter bekannter Standort (max. 12 Stunden)"
+            if stale
             else "Adressabfrage fehlgeschlagen; erneuter Versuch folgt"
             if target_attrs.get("geocoding_error")
             else "Aktiv, noch ohne Adresse"
             if target.get("state") == "unavailable"
             else "Aktiv"
         ),
-        "latitude": source_attrs.get("latitude"),
-        "longitude": source_attrs.get("longitude"),
+        "latitude": stored_location[0] if stale else source_attrs.get("latitude"),
+        "longitude": stored_location[1] if stale else source_attrs.get("longitude"),
+        "source_status": source_status,
+        "location_stale": stale,
+        "offline_since": target_attrs.get("offline_since"),
+        "retention_expires_at": target_attrs.get("retention_expires_at"),
+        "last_valid_source_at": target_attrs.get("last_valid_source_at"),
         "gps_accuracy": source_attrs.get("gps_accuracy"),
         "zone": zone_text or "—",
         "name": target_attrs.get("Name") or "N/A",
@@ -771,6 +795,9 @@ function render(data) {
       row("Erzeugter Sensor", t.target_entity_id, "sensor")+
       row("Sensorzustand", t.sensor_state)+
       row("Sensorstatus", t.sensor_status)+
+      (t.location_stale ? row("Quelle nicht verfügbar seit", localTime(t.offline_since, data.time_zone)) : "")+
+      (t.location_stale ? row("Aufbewahrt bis", localTime(t.retention_expires_at, data.time_zone)) : "")+
+      row("Letzte brauchbare Quellenmeldung", localTime(t.last_valid_source_at, data.time_zone))+
       row("Adresse", t.name)+
       row("Straße", t.thoroughfare)+
       row("Hausnummer", t.house_number)+
@@ -779,7 +806,7 @@ function render(data) {
       row("Koordinaten", coords)+
       row("GPS-Genauigkeit", accuracy)+
       row("Letzte erfolgreiche Adressabfrage", localTime(t.last_geocoded, data.time_zone))+
-      (t.geocoding_error && t.geocoding_error !== "—" ? row("Hinweis", "Die Adresse wird automatisch erneut abgefragt.") : "")+
+      (t.geocoding_error && t.geocoding_error !== "—" && !t.location_stale ? row("Hinweis", "Die Adresse wird automatisch erneut abgefragt.") : "")+
       '</div></section>';
   }).join("");
 }
@@ -991,7 +1018,7 @@ def main() -> None:
                 if state.get("entity_id")
             }
             icloud_trackers, sensors = companion_sources(states)
-            sources = find_trackers(states, extra_trackers, icloud_trackers)
+            sources = find_trackers(states, extra_trackers, icloud_trackers, sensors)
             candidates = extra_tracker_candidates(
                 states, extra_trackers, icloud_trackers
             )
