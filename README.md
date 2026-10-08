@@ -23,7 +23,7 @@ Requires Home Assistant with Supervisor and the iCloud integration supplying loc
 3. Restart Home Assistant once while keeping the app running.
 4. Open the app UI. Your devices appear as their location data becomes available.
 
-After companion updates, follow Home Assistant’s restart notice. Version 0.1.42 updates the companion translations and requires one Core restart. Existing device names, addresses, zone names, entity IDs and technical sensor attributes are preserved.
+After companion updates, follow Home Assistant’s restart notice. When upgrading from a preview version to 1.0.0, restart Home Assistant once to load the companion integration. Existing device names, addresses, zone names, entity IDs and technical sensor attributes are preserved.
 
 ## Privacy and troubleshooting
 
