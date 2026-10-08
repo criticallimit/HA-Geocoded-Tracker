@@ -18,6 +18,7 @@ from homeassistant.helpers.entity_platform import EntityPlatform
 
 
 async def check_retention(hass, sensor):
+    loader.async_setup(hass)
     hass.config_entries = ConfigEntries(hass, {})
     await loader.async_get_custom_components(hass)
     assert await async_load_base_functionality(hass)
