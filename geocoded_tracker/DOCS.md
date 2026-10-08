@@ -155,3 +155,69 @@ Język i jasny/ciemny motyw odpowiadają profilowi HA. Gdy ustawienia są niedos
 ### Prywatność i brakujące adresy
 
 Do usługi wyszukiwania adresów wysyłane są tylko współrzędne, domyślnie do OpenStreetMap Nominatim. Nazwy i dane logowania HA nie są wysyłane. Niepełne dane map mogą powodować brak adresów; błędy tymczasowe są automatycznie ponawiane.
+
+## Dansk
+
+### Opsætning
+
+Konfigurer iCloud i Home Assistant. Start appen, og genstart derefter Home Assistant én gang. Lad appen køre. Home Assistant minder dig om nødvendige genstarter efter opdateringer af den tilhørende integration.
+
+### Brug
+
+iCloud-enheder vises automatisk. Vælg ekstra GPS-trackere, og gem dit valg. Placeringsopdateringen forespørger alle indlæste iCloud-konti. Beskeden forsvinder efter svaret fra Core eller efter 30 sekunder; det garanterer ikke en ny placering fra en slukket enhed.
+
+### Offline enheder
+
+Den seneste placering og zone gemmes i højst tolv timer. Derefter bliver sensoren utilgængelig; dens ID bevares. En genstart forlænger ikke fristen. Bekræftet fjernelse af kilden fra registret eller fravalg af en ekstra tracker fjerner sensoren.
+
+### Sprog og udseende
+
+Sprog og lyst/mørkt tema følger din HA-profil. Hvis indstillingerne ikke kan læses, bruges browserens sprog og systemets tema. Ikke-understøttede sprog bruger engelsk. Enhedsnavne, adresser, zoner og tekniske ID’er forbliver uændrede.
+
+### Privatliv og manglende adresser
+
+Kun koordinater sendes til adresseopslagstjenesten, som normalt er OpenStreetMap Nominatim. Navne og HA-loginoplysninger sendes ikke. Manglende adresser kan skyldes ufuldstændige kortdata; midlertidige fejl forsøges automatisk igen.
+
+## Norsk Bokmål
+
+### Oppsett
+
+Konfigurer iCloud i Home Assistant. Start appen, og start deretter Home Assistant på nytt én gang. La appen kjøre. Home Assistant minner deg om nødvendige omstarter etter oppdateringer av den tilhørende integrasjonen.
+
+### Bruk
+
+iCloud-enheter vises automatisk. Velg ekstra GPS-sporere, og lagre valget. Plasseringsoppdateringen henter data fra alle lastede iCloud-kontoer. Meldingen forsvinner etter svaret fra Core eller etter 30 sekunder; dette garanterer ikke en ny plassering fra en avslått enhet.
+
+### Frakoblede enheter
+
+Siste plassering og sone beholdes i opptil tolv timer. Deretter blir sensoren utilgjengelig; ID-en beholdes. En omstart forlenger ikke fristen. Bekreftet fjerning av kilden fra registeret eller bortvalg av en ekstra sporer fjerner sensoren.
+
+### Språk og utseende
+
+Språk og lyst/mørkt tema følger HA-profilen din. Hvis innstillingene ikke kan leses, brukes nettleserens språk og systemets tema. Språk som ikke støttes, bruker engelsk. Enhetsnavn, adresser, soner og tekniske ID-er forblir uendret.
+
+### Personvern og manglende adresser
+
+Bare koordinater sendes til adresseoppslagstjenesten, som normalt er OpenStreetMap Nominatim. Navn og HA-påloggingsopplysninger sendes ikke. Manglende adresser kan skyldes ufullstendige kartdata; midlertidige feil forsøkes automatisk på nytt.
+
+## Svenska
+
+### Installation
+
+Konfigurera iCloud i Home Assistant. Starta appen och starta sedan om Home Assistant en gång. Låt appen fortsätta köras. Home Assistant påminner dig när en uppdatering av den tillhörande integrationen kräver en omstart.
+
+### Användning
+
+iCloud-enheter visas automatiskt. Välj ytterligare GPS-spårare och spara valet. Platsuppdateringen hämtar data från alla inlästa iCloud-konton. Meddelandet försvinner efter svaret från Core eller efter 30 sekunder; detta garanterar inte en ny plats från en avstängd enhet.
+
+### Frånkopplade enheter
+
+Den senaste platsen och zonen behålls i upp till tolv timmar. Därefter blir sensorn otillgänglig; dess ID behålls. En omstart förlänger inte tidsfristen. Bekräftad borttagning av källan från registret eller avmarkering av en extra spårare tar bort sensorn.
+
+### Språk och utseende
+
+Språk och ljust/mörkt tema följer din HA-profil. Om inställningarna inte kan läsas används webbläsarens språk och systemets tema. Språk som inte stöds använder engelska. Enhetsnamn, adresser, zoner och tekniska ID:n förblir oförändrade.
+
+### Integritet och saknade adresser
+
+Endast koordinater skickas till adressökningstjänsten, normalt OpenStreetMap Nominatim. Namn och HA-inloggningsuppgifter skickas inte. Saknade adresser kan bero på ofullständiga kartdata; tillfälliga fel försöks automatiskt igen.

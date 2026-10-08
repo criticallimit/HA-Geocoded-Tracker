@@ -765,6 +765,7 @@ function syncPreferences() {
     }
   } catch { /* Standalone or cross-origin: use browser preferences. */ }
   language = String(language).toLowerCase().split(/[-_]/)[0];
+  if (language === "no") language = "nb";
   if (!Object.hasOwn(TRANSLATIONS, language)) language = "en";
   const signature = language + ":" + dark;
   if (signature === preferenceSignature) return;

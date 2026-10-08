@@ -1,6 +1,6 @@
 # HA Geocoded Tracker
 
-Readable addresses and zone names for your iCloud devices. The interface, app options and companion setup support English, German, French, Spanish, Italian, Dutch and Polish.
+Readable addresses and zone names for your iCloud devices. The interface, app options and companion setup support English, German, French, Spanish, Italian, Dutch, Polish, Danish, Norwegian (Bokmål) and Swedish.
 
 Open the app UI and expand **Info and help** for automatically localized documentation. Home Assistant’s native app description uses a fixed README, so brief descriptions in all supported languages follow below.
 
@@ -45,3 +45,21 @@ Taal en lichte/donkere modus volgen je HA-profiel. Als deze niet bereikbaar zijn
 Skonfiguruj iCloud w Home Assistant. Uruchom aplikację, a następnie ponownie uruchom Home Assistant. Pozostaw aplikację uruchomioną. Home Assistant informuje, gdy aktualizacja integracji towarzyszącej wymaga restartu.
 
 Język i jasny/ciemny motyw odpowiadają profilowi HA. Gdy ustawienia są niedostępne, używany jest język przeglądarki i motyw systemu. Nieobsługiwane języki używają angielskiego. Nazwy, adresy, strefy i techniczne ID pozostają bez zmian.
+
+## Dansk
+
+Konfigurer iCloud i Home Assistant. Start appen, og genstart derefter Home Assistant én gang. Lad appen køre. Home Assistant minder dig om nødvendige genstarter efter opdateringer af den tilhørende integration.
+
+Sprog og lyst/mørkt tema følger din HA-profil. Hvis indstillingerne ikke kan læses, bruges browserens sprog og systemets tema. Ikke-understøttede sprog bruger engelsk. Enhedsnavne, adresser, zoner og tekniske ID’er forbliver uændrede.
+
+## Norsk Bokmål
+
+Konfigurer iCloud i Home Assistant. Start appen, og start deretter Home Assistant på nytt én gang. La appen kjøre. Home Assistant minner deg om nødvendige omstarter etter oppdateringer av den tilhørende integrasjonen.
+
+Språk og lyst/mørkt tema følger HA-profilen din. Hvis innstillingene ikke kan leses, brukes nettleserens språk og systemets tema. Språk som ikke støttes, bruker engelsk. Enhetsnavn, adresser, soner og tekniske ID-er forblir uendret.
+
+## Svenska
+
+Konfigurera iCloud i Home Assistant. Starta appen och starta sedan om Home Assistant en gång. Låt appen fortsätta köras. Home Assistant påminner dig när en uppdatering av den tillhörande integrationen kräver en omstart.
+
+Språk och ljust/mörkt tema följer din HA-profil. Om inställningarna inte kan läsas används webbläsarens språk och systemets tema. Språk som inte stöds använder engelska. Enhetsnamn, adresser, zoner och tekniska ID:n förblir oförändrade.

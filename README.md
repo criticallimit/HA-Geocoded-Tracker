@@ -10,7 +10,7 @@ HA Geocoded Tracker adds location sensors with street, house number, postal code
 - Real companion sensor entities for dashboards and automations.
 - Retains the last known location and zone for up to twelve hours when a device is offline.
 - Manual location refresh through Home Assistant’s `icloud.update` action.
-- English, German, French, Spanish, Italian, Dutch and Polish across the interface, app options, companion setup and restart notices.
+- English, German, French, Spanish, Italian, Dutch, Polish, Danish, Norwegian (Bokmål) and Swedish across the interface, app options, companion setup and restart notices.
 - Automatic language and light/dark appearance from the signed-in Home Assistant profile. Browser language and system appearance serve as fallback; unsupported languages use English.
 - Localized **Info and help** inside the app UI. Home Assistant’s native README/documentation tabs serve fixed Markdown files, so those contain multilingual information rather than automatic language switching.
 
@@ -23,7 +23,7 @@ Requires Home Assistant with Supervisor and the iCloud integration supplying loc
 3. Restart Home Assistant once while keeping the app running.
 4. Open the app UI. Your devices appear as their location data becomes available.
 
-After companion updates, follow Home Assistant’s restart notice. Version 0.1.41 updates the companion translations and requires one Core restart. Existing device names, addresses, zone names, entity IDs and technical sensor attributes are preserved.
+After companion updates, follow Home Assistant’s restart notice. Version 0.1.42 updates the companion translations and requires one Core restart. Existing device names, addresses, zone names, entity IDs and technical sensor attributes are preserved.
 
 ## Privacy and troubleshooting
 

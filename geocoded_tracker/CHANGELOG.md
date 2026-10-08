@@ -1,3 +1,9 @@
+# 0.1.42
+
+- Dänisch, Norwegisch (Bokmål) und Schwedisch für Ingress, Hilfe, App-Optionen und Companion ergänzt.
+- Jetzt zehn Sprachen: Englisch, Deutsch, Französisch, Spanisch, Italienisch, Niederländisch, Polnisch, Dänisch, Norwegisch (Bokmål) und Schwedisch.
+- Beide READMEs und Dokumentation aktualisiert. App und Companion auf 0.1.42; Home Assistant nach dem Update einmal neu starten.
+
 # 0.1.41
 
 - Ingress, App-Optionen und Companion-Einrichtung in Deutsch, Englisch, Französisch, Spanisch, Italienisch, Niederländisch und Polnisch.

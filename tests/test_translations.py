@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1] / "geocoded_tracker"
-LANGUAGES = {"en", "de", "fr", "es", "it", "nl", "pl"}
+LANGUAGES = {"en", "de", "fr", "es", "it", "nl", "pl", "da", "nb", "sv"}
 
 
 def leaves(data, prefix=""):

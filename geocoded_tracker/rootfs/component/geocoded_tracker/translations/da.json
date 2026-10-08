@@ -1,0 +1,33 @@
+{
+  "title": "Geocoded Tracker",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Konfigurer Geocoded Tracker",
+        "description": "Konfigurer den tilhørende integration til HA Geocoded Tracker-appen."
+      },
+      "hassio_confirm": {
+        "title": "Geocoded Tracker fundet",
+        "description": "HA Geocoded Tracker-appen leverer denne integration. Vælg **Send** for at forbinde den med Home Assistant."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Geocoded Tracker er allerede konfigureret.",
+      "already_configured": "Geocoded Tracker er allerede konfigureret."
+    }
+  },
+  "issues": {
+    "restart_required": {
+      "title": "Genstart nødvendig",
+      "description": "Den tilhørende Geocoded Tracker-integration er opdateret til version {version}. Genstart Home Assistant for at aktivere ændringerne.",
+      "fix_flow": {
+        "step": {
+          "confirm_restart": {
+            "title": "Genstart nødvendig",
+            "description": "Genstart Home Assistant for at afslutte opdateringen af den tilhørende Geocoded Tracker-integration. Vælg **Send** for at genstarte nu."
+          }
+        }
+      }
+    }
+  }
+}

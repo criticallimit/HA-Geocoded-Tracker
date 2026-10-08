@@ -162,7 +162,7 @@ async function checkLocationUpdate() {
 }
 function checkPreferences() {
   const catalog = JSON.parse(fs.readFileSync(path.join(__dirname, "../geocoded_tracker/rootfs/ingress_translations.json"), "utf8"));
-  const expectedLanguages = ["de", "en", "fr", "es", "it", "nl", "pl"];
+  const expectedLanguages = ["de", "en", "fr", "es", "it", "nl", "pl", "da", "nb", "sv"];
   assert.deepEqual(Object.keys(catalog).sort(), expectedLanguages.sort());
   const keys = Object.keys(catalog.en).sort();
   for (const language of expectedLanguages) {
@@ -186,7 +186,9 @@ function checkPreferences() {
     assert.equal(vm.runInContext("settingsDirty", context), true, "Language changes must preserve unsaved settings");
   }
   hass.themes.darkMode = true;
+  hass.locale.language = "no-NO";
   context.syncPreferences();
+  assert.equal(context.document.documentElement.lang, "nb", "Generic Norwegian browser locale must use Bokmål");
   assert.equal(context.document.documentElement.dataset.theme, "dark");
   hass.locale.language = "ja";
   context.syncPreferences();
@@ -197,6 +199,6 @@ function checkPreferences() {
   assert.equal(context.document.documentElement.lang, "nl");
   assert.equal(context.document.documentElement.dataset.theme, "dark");
   assert.equal(context.tr("device_tracker.custom"), "device_tracker.custom");
-  console.log("Seven-language completeness, HA preferences, live switching, dirty settings and browser fallback checks passed");
+  console.log("Ten-language completeness, HA preferences, live switching, dirty settings and browser fallback checks passed");
 }
 checkLocationUpdate().then(checkPreferences).catch(error => { console.error(error); process.exitCode = 1; });

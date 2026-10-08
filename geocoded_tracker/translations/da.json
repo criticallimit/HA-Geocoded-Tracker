@@ -1,0 +1,16 @@
+{
+  "configuration": {
+    "extra_trackers": {
+      "name": "Ekstra trackere",
+      "description": "Ekstra GPS-trackere, der skal inkluderes. iCloud-trackere registreres automatisk."
+    },
+    "log_level": {
+      "name": "Logniveau",
+      "description": "Detaljeniveau i appens log."
+    },
+    "geocoding_url": {
+      "name": "Geokodnings-URL",
+      "description": "URL til tjenesten for omvendt geokodning (Nominatim-kompatibel)."
+    }
+  }
+}
