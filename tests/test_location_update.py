@@ -40,6 +40,7 @@ class LocationUpdateTests(unittest.TestCase):
                     method="POST",
                     headers={"Authorization": "Bearer private-test-token"},
                     payload={},
+                    timeout=30,
                 )
                 save.assert_not_called()
 

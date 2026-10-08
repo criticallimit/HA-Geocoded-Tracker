@@ -1,3 +1,9 @@
+# 0.1.40
+
+- Tracker-Anzahl und letzte Prüfung auf Höhe des Untertitels anzeigen; Zurück-Link steht allein darüber.
+- Fortschritt beim iCloud-Aufruf bei erfolgreicher Core-Antwort ausblenden, mit 30 Sekunden Fallback.
+- Nur die App-Version erhöht; Companion bleibt auf 0.1.37.
+
 # 0.1.39
 
 - „Zurück zur App“ als dezenten Textlink ohne Buttonfläche anzeigen; Navigation unverändert.

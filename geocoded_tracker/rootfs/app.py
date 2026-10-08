@@ -598,7 +598,10 @@ body {
   color: var(--text);
 }
 main { max-width: 1180px; margin: 0 auto; padding: 22px; }
-header { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; margin-bottom:20px; }
+header { display:grid; grid-template-columns:1fr auto; grid-template-rows:auto auto; column-gap:20px; margin-bottom:20px; align-items:start; }
+.header-left { grid-column:1; grid-row:1 / 3; }
+.header-right { grid-column:2; grid-row:1; justify-self:end; }
+header > .status { grid-column:2; grid-row:2; align-self:end; padding-bottom:2px; }
 .header-left { display:flex; align-items:center; gap:14px; min-width:0; }
 .header-logo { width:52px; height:52px; flex:0 0 52px; border-radius:10px; display:block; }
 .header-title { min-width:0; }
@@ -671,10 +674,12 @@ h1 { font-size: 25px; margin: 0 0 5px; font-weight: 600; }
 .error { border-color:#8b3a3a; color:#ef9a9a; margin-bottom:16px; }
 @media (max-width:600px) {
   main { padding:14px; }
-  header { display:block; }
+  header { grid-template-columns:1fr auto; }
   .header-left { margin-bottom:10px; }
   .header-logo { width:46px; height:46px; flex-basis:46px; border-radius:9px; }
-  .header-right { width:100%; justify-content:space-between; margin-top:10px; }
+  .header-left { grid-row:1; }
+  .header-right { width:auto; margin:0; }
+  header > .status { grid-column:1 / -1; grid-row:2; text-align:left; margin-top:10px; }
   .status { text-align:left; margin-top:0; }
   .grid { grid-template-columns:1fr; }
   .row { grid-template-columns:115px 1fr; }
@@ -694,9 +699,9 @@ h1 { font-size: 25px; margin: 0 0 5px; font-weight: 600; }
     </div>
   </div>
   <div class="header-right">
-    <div class="status" id="status">Lade …</div>
     <button id="backButton" type="button">← Zurück zur App</button>
   </div>
+  <div class="status" id="status">Lade …</div>
 </header>
 <div id="error"></div>
 <section id="setupNotice" class="setup-notice" role="status" aria-live="polite" hidden>
@@ -859,16 +864,22 @@ document.getElementById("locationUpdate").addEventListener("click", async () => 
   const button = document.getElementById("locationUpdate");
   if (button.disabled) return;
   const status = document.getElementById("locationUpdateStatus");
+  const controller = new AbortController();
   button.disabled = true;
-  status.textContent = "Aktualisiere …";
+  status.textContent = "iCloud wird abgefragt …";
+  const fallback = setTimeout(() => {
+    status.textContent = "";
+    controller.abort();
+  }, 30000);
   try {
-    const response = await fetch("api/location-update", {method: "POST"});
+    const response = await fetch("api/location-update", {method: "POST", signal: controller.signal});
     const data = await response.json();
     if (!response.ok || !data.ok) throw new Error();
-    status.textContent = "Standortaktualisierung angefordert";
+    status.textContent = "";
   } catch {
-    status.textContent = "Standortaktualisierung fehlgeschlagen";
+    status.textContent = controller.signal.aborted ? "" : "Standortaktualisierung fehlgeschlagen";
   } finally {
+    clearTimeout(fallback);
     button.disabled = false;
   }
 });
@@ -947,6 +958,7 @@ class IngressHandler(BaseHTTPRequestHandler):
                     method="POST",
                     headers=core_headers(),
                     payload={},
+                    timeout=30,
                 )
             except AppError:
                 # Never return upstream response bodies or credentials to Ingress.

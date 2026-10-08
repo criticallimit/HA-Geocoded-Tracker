@@ -7,6 +7,8 @@ const source = fs.readFileSync(path.join(__dirname, "../geocoded_tracker/rootfs/
 const script = source.split("<script>")[1].split("</script>")[0];
 const elements = new Map();
 let requests = 0;
+const timers = new Map();
+let timerId = 0;
 const context = vm.createContext({
   document: {
     getElementById(id) {
@@ -20,6 +22,9 @@ const context = vm.createContext({
   },
   fetch() { requests++; return new Promise(() => {}); },
   setInterval() {},
+  AbortController,
+  setTimeout(callback, delay) { const id = ++timerId; timers.set(id, {callback, delay}); return id; },
+  clearTimeout(id) { timers.delete(id); },
   window: { history: {}, top: {} },
 });
 vm.runInContext(script, context);
@@ -115,13 +120,14 @@ async function checkLocationUpdate() {
   };
   const pending = click();
   assert.equal(button.disabled, true);
-  assert.equal(status.textContent, "Aktualisiere …");
+  assert.equal(status.textContent, "iCloud wird abgefragt …");
   await click();
   assert.equal(calls, 1, "Repeated clicks must not overlap");
   resolve({ok: true, json: async () => ({ok: true})});
   await pending;
   assert.equal(button.disabled, false);
-  assert.equal(status.textContent, "Standortaktualisierung angefordert");
+  assert.equal(status.textContent, "");
+  assert.equal(timers.size, 0, "Completion must cancel the fallback timer");
   assert.equal(vm.runInContext("settingsDirty", context), true);
   assert.equal(elements.get("saveStatus").textContent, savedMessage);
   for (const response of [
@@ -138,6 +144,17 @@ async function checkLocationUpdate() {
   await click();
   assert.equal(button.disabled, false);
   assert.equal(status.textContent, "Standortaktualisierung fehlgeschlagen");
+  context.fetch = (url, options) => new Promise((resolve, reject) => {
+    options.signal.addEventListener("abort", () => reject(new Error("aborted")));
+  });
+  const stalled = click();
+  const timer = Array.from(timers.values())[0];
+  assert.equal(timer.delay, 30000);
+  timer.callback();
+  await stalled;
+  assert.equal(status.textContent, "", "Fallback must clear the progress hint");
+  assert.equal(button.disabled, false);
+  assert.equal(timers.size, 0);
   console.log("Location update layout, pending, success, failure and settings isolation checks passed");
 }
 checkLocationUpdate().catch(error => { console.error(error); process.exitCode = 1; });
