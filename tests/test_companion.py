@@ -119,13 +119,14 @@ class AppTests(unittest.TestCase):
                 app.request_json("http://supervisor/core/api/config")
 
     def test_startup_waits_for_running_core(self):
-        # Stop the infinite loop at sleep; no discovery may be sent yet.
+        # Stop the infinite loop at its wait; no discovery may be sent yet.
         with (
             patch.object(app, "start_ingress_server"),
             patch.object(app, "dismiss_legacy_restart_notification"),
             patch.object(app, "get_ha_config", return_value={"state": "STARTING"}),
             patch.object(app, "ensure_supervisor_discovery") as discovery,
-            patch.object(app.time, "sleep", side_effect=KeyboardInterrupt),
+            patch.object(app.CoreStateStream, "start"),
+            patch.object(app.STATES_CHANGED, "wait", side_effect=KeyboardInterrupt),
         ):
             with self.assertRaises(KeyboardInterrupt):
                 app.main()
@@ -280,3 +281,4 @@ class StaticTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

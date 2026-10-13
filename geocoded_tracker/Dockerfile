@@ -4,7 +4,7 @@ FROM ${BUILD_FROM}
 ARG BUILD_VERSION
 ARG BUILD_ARCH
 
-RUN apk add --no-cache python3
+RUN apk add --no-cache python3 py3-aiohttp
 
 COPY rootfs /
 
@@ -16,3 +16,4 @@ LABEL \
   io.hass.arch="${BUILD_ARCH}"
 
 CMD ["/run.sh"]
+
