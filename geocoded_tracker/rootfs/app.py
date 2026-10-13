@@ -1066,7 +1066,7 @@ function render(data) {
       row(tr("Koordinaten"), coords)+
       row(tr("GPS-Genauigkeit"), accuracy)+
       row(tr("Letzte erfolgreiche Adressabfrage"), localTime(t.last_geocoded, data.time_zone))+
-      (t.geocoding_error && t.geocoding_error !== "—" && !t.location_stale ? row(tr("Hinweis"), tr("Die Adresse wird automatisch erneut abgefragt.")) : "")+
+      (t.geocoding_error && t.geocoding_error !== "—" && !t.location_stale ? row(tr("Hinweis"), tr("Bei der nächsten Standortaktualisierung wird die Adresse erneut abgefragt.")) : "")+
       '</div></section>';
   }).join("");
 }
