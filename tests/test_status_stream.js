@@ -19,7 +19,7 @@ function harness(hidden = false, supportsStream = true) {
     addEventListener(name, fn) { this.listeners[name] = fn; },
     querySelectorAll() { return []; },
     getElementById(id) {
-      if (!elements.has(id)) elements.set(id, {innerHTML: "", textContent: "", addEventListener() {}});
+      if (!elements.has(id)) elements.set(id, {innerHTML: "", textContent: "", listeners: {}, addEventListener(name, fn) { this.listeners[name] = fn; }});
       return elements.get(id);
     },
   };
@@ -51,7 +51,6 @@ const live = harness();
 assert.equal(live.streams.length, 1);
 assert.equal(live.streams[0].url, "api/events");
 assert.equal(live.requests.length, 0, "Healthy stream must not poll");
-live.streams[0].onopen();
 live.streams[0].onmessage({data: JSON.stringify({options: {extra_trackers: []}, trackers: {}, last_scan: "2026-10-13T10:00:00Z", time_zone: "Europe/Berlin"})});
 assert.match(live.elements.get("status").textContent, /13\.10\.2026, 12:00:00/);
 live.visibility(true);
@@ -61,12 +60,18 @@ assert.equal(live.requests.length, 0, "Late events from a closed stream must not
 live.visibility(false);
 assert.equal(live.streams.length, 2, "Showing page must open a fresh stream/snapshot");
 live.streams[1].onerror();
-assert.equal(live.requests.length, 1);
-assert.ok([...live.intervals.values()].some(t => t.delay === 30000), "Fallback interval is 30 s");
+assert.equal(live.requests.length, 0, "Connection errors must not start status polling");
+assert.match(live.elements.get("error").innerHTML, /Status konnte nicht geladen/);
 live.streams[1].onerror();
-assert.equal(live.requests.length, 1, "Repeated errors must not duplicate fallback loops");
-live.streams[1].onopen();
-assert.ok(![...live.intervals.values()].some(t => t.delay === 30000), "Recovery cancels fallback");
+assert.equal(live.requests.length, 0, "Repeated errors must not fetch snapshots");
+live.streams[1].onmessage({data: JSON.stringify({options: {extra_trackers: []}, trackers: {}})});
+assert.equal(live.elements.get("error").innerHTML, "", "Recovery receives a new snapshot and clears the error");
+for (const interval of live.intervals.values()) {
+  assert.equal(interval.delay, 1000, "Only the local preference check may have an interval");
+  for (let i = 0; i < 10; i++) interval.fn();
+}
+assert.equal(live.requests.length, 0, "An idle page must not issue any status requests");
+live.context.refresh(); // Explicit manual read, never an automatic timer.
 live.visibility(true);
 assert.equal(live.requests[0].options.signal.aborted, true, "Hide aborts pending status fetch");
 live.window.listeners.pagehide();
@@ -80,13 +85,28 @@ assert.equal(hidden.requests.length, 0);
 hidden.visibility(false);
 assert.equal(hidden.streams.length, 1);
 
-const fallback = harness(false, false);
-assert.equal(fallback.requests.length, 1);
-fallback.visibility(true);
-assert.equal(fallback.requests[0].options.signal.aborted, true);
-assert.ok(![...fallback.intervals.values()].some(t => t.delay === 30000));
-fallback.context.refresh();
-assert.equal(fallback.requests.length, 1, "Hidden page must never fetch status");
-fallback.visibility(false);
-assert.equal(fallback.requests.length, 2, "Visible page immediately refreshes in fallback mode");
-console.log("Status push, visibility, disconnect, reconnection and 30 s fallback checks passed");
+const snapshotOnly = harness(false, false);
+assert.equal(snapshotOnly.requests.length, 1, "Without EventSource, load just one initial snapshot");
+for (const interval of snapshotOnly.intervals.values()) {
+  assert.equal(interval.delay, 1000);
+  interval.fn();
+}
+assert.equal(snapshotOnly.requests.length, 1, "No periodic fallback requests");
+snapshotOnly.visibility(true);
+assert.equal(snapshotOnly.requests[0].options.signal.aborted, true);
+snapshotOnly.context.refresh();
+assert.equal(snapshotOnly.requests.length, 1, "Hidden page must never fetch status");
+snapshotOnly.visibility(false);
+assert.equal(snapshotOnly.requests.length, 2, "Showing page loads one fresh snapshot");
+
+async function checkManualUpdate() {
+  const manual = harness();
+  manual.context.fetch = async (url, options) => {
+    manual.requests.push({url, options});
+    return {ok: true, json: async () => url === "api/location-update" ? {ok: true} : {options: {extra_trackers: []}, trackers: {}}};
+  };
+  await manual.elements.get("locationUpdate").listeners.click();
+  assert.deepEqual(manual.requests.map(r => r.url), ["api/location-update", "api/status"], "Update button refreshes iCloud and reads one status snapshot");
+  console.log("Status push, idle pages, visibility, reconnection and manual-only snapshots passed");
+}
+checkManualUpdate().catch(error => { console.error(error); process.exitCode = 1; });

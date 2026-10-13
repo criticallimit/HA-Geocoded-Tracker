@@ -118,6 +118,7 @@ async function checkLocationUpdate() {
   let resolve;
   let calls = 0;
   context.fetch = (url, options) => {
+    if (url === "api/status") return Promise.resolve({ok:true, json:async () => data});
     calls++;
     assert.equal(url, "api/location-update");
     assert.equal(options.method, "POST");

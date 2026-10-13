@@ -61,6 +61,14 @@ class StateStreamTests(unittest.TestCase):
         self.assertEqual(self.stream.states[self.source["entity_id"]], self.source)
         self.assertFalse(app.STATES_CHANGED.is_set())
 
+    def test_queued_removal_cannot_delete_a_newer_recreated_state(self):
+        self.seed()
+        removal = event(self.source["entity_id"], None)
+        removal["variables"]["trigger"]["from_state"] = state(self.source["entity_id"], timestamp="2026-10-13T09:00:00+00:00")
+        self.stream.apply_event(removal)
+        self.assertEqual(self.stream.states[self.source["entity_id"]], self.source)
+        self.assertFalse(app.STATES_CHANGED.is_set())
+
     def test_unrelated_events_do_not_wake_overview(self):
         self.seed()
         self.stream.apply_event(event("light.unrelated", state("light.unrelated")))
@@ -72,6 +80,30 @@ class StateStreamTests(unittest.TestCase):
         self.stream.apply_event(event(app.RUNTIME_ENTITY_ID, runtime))
         self.assertIn("sensor.new_address", self.stream.entity_ids)
         self.assertIn("device_tracker.new", self.stream.entity_ids)
+        self.assertTrue(app.SCAN_REQUESTED.is_set())
+
+    def test_companion_version_change_requests_diagnostics_scan(self):
+        self.seed()
+        self.stream.apply_event(event(app.RUNTIME_ENTITY_ID, state(app.RUNTIME_ENTITY_ID, "loaded", version="1.0.1")))
+        self.assertTrue(app.SCAN_REQUESTED.is_set())
+
+    def test_new_registry_tracker_is_watched_before_its_first_state(self):
+        self.seed()
+        self.stream.apply_registry_event({"data": {"entity_id": "device_tracker.new", "action": "create"}})
+        with patch.object(app, "get_states", return_value=[self.runtime]):
+            self.stream.refresh()
+        self.assertIn("device_tracker.new", self.stream.entity_ids)
+        self.assertTrue(app.SCAN_REQUESTED.is_set())
+        self.stream.apply_event(event("device_tracker.new", state("device_tracker.new", latitude=53)))
+        self.assertIn("device_tracker.new", self.stream.states)
+
+    def test_registry_removal_and_unrelated_entities(self):
+        self.stream.apply_registry_event({"data": {"entity_id": "light.unrelated", "action": "create"}})
+        self.assertFalse(app.SCAN_REQUESTED.is_set())
+        self.stream.apply_registry_event({"data": {"entity_id": "device_tracker.new", "action": "create"}})
+        self.stream.apply_registry_event({"data": {"entity_id": "device_tracker.new", "action": "remove"}})
+        self.assertNotIn("device_tracker.new", self.stream.entity_ids)
+        self.assertNotIn("device_tracker.new", self.stream.registry_trackers)
 
     def test_unchanged_control_does_not_post(self):
         options = {"extra_trackers": [], "geocoding_url": "https://example.test/reverse"}
@@ -111,6 +143,7 @@ class WebSocketTests(unittest.IsolatedAsyncioTestCase):
         ws = FakeWebSocket([
             {"type": "auth_required"}, {"type": "auth_ok"},
             {"id": 1, "type": "result", "success": True},
+            {"id": 2, "type": "result", "success": True},
             {"id": 1, "type": "event", "event": event("device_tracker.phone", state("device_tracker.phone", latitude=53))},
         ])
         app.SCAN_REQUESTED.clear()
@@ -119,6 +152,7 @@ class WebSocketTests(unittest.IsolatedAsyncioTestCase):
                 await stream.listen(ws)
         self.assertEqual(ws.sent[0], {"type": "auth", "access_token": "test-token"})
         self.assertEqual(ws.sent[1]["type"], "subscribe_trigger")
+        self.assertEqual(ws.sent[2], {"id": 2, "type": "subscribe_events", "event_type": "entity_registry_updated"})
         self.assertEqual(ws.sent[1]["trigger"]["entity_id"], sorted(stream.entity_ids))
         self.assertTrue(app.SCAN_REQUESTED.is_set())
         self.assertEqual(stream.states["device_tracker.phone"]["attributes"]["latitude"], 53)
@@ -137,29 +171,33 @@ class WebSocketTests(unittest.IsolatedAsyncioTestCase):
         ws = FakeWebSocket([
             {"type": "auth_required"}, {"type": "auth_ok"},
             {"id": 1, "type": "result", "success": True},
-            {"id": 1, "type": "event", "event": event(app.RUNTIME_ENTITY_ID, state(app.RUNTIME_ENTITY_ID, "loaded", sensors={"device_tracker.new": "sensor.new"}))},
             {"id": 2, "type": "result", "success": True},
+            {"id": 1, "type": "event", "event": event(app.RUNTIME_ENTITY_ID, state(app.RUNTIME_ENTITY_ID, "loaded", sensors={"device_tracker.new": "sensor.new"}))},
             {"id": 3, "type": "result", "success": True},
+            {"id": 4, "type": "result", "success": True},
         ])
         with patch.object(app, "core_headers", return_value={"Authorization": "Bearer test-token"}):
             with self.assertRaises(app.AppError):
                 await stream.listen(ws)
-        self.assertEqual([message["type"] for message in ws.sent], ["auth", "subscribe_trigger", "subscribe_trigger", "unsubscribe_events"])
-        self.assertIn("sensor.new", ws.sent[2]["trigger"]["entity_id"])
-        self.assertEqual(ws.sent[3]["subscription"], 1)
+        self.assertEqual([message["type"] for message in ws.sent], ["auth", "subscribe_trigger", "subscribe_events", "subscribe_trigger", "unsubscribe_events"])
+        self.assertIn("sensor.new", ws.sent[3]["trigger"]["entity_id"])
+        self.assertEqual(ws.sent[4]["subscription"], 1)
 
 
 class MainLoopTests(unittest.TestCase):
-    def test_event_updates_use_cache_until_five_minute_deadline(self):
+    def run_scenario(self, request_scan=False):
         now = 0
         waits = 0
         def wait(timeout):
             nonlocal now, waits
+            self.assertIsNone(timeout, "Healthy state loop must have no polling deadline")
             waits += 1
             if waits == 1:
                 now = 1  # A tracker event after one second.
+                if request_scan:
+                    app.SCAN_REQUESTED.set()
             elif waits == 2:
-                now = 300  # The next full scan deadline.
+                now = 3600  # Even an hour later, events must use cached data.
             else:
                 raise KeyboardInterrupt
 
@@ -182,10 +220,33 @@ class MainLoopTests(unittest.TestCase):
         ):
             with self.assertRaises(KeyboardInterrupt):
                 app.main()
-        self.assertEqual(config.call_count, 2)
-        self.assertEqual(refresh.call_count, 2)
-        snapshot.assert_called_once()
+        self.assertEqual(config.call_count, 2 if request_scan else 1)
+        self.assertEqual(refresh.call_count, 2 if request_scan else 1)
+        self.assertEqual(snapshot.call_count, 1 if request_scan else 2)
         self.assertEqual(overview.call_count, 3)
+
+    def test_elapsed_time_does_not_trigger_full_scans(self):
+        self.run_scenario()
+
+    def test_explicit_scan_request_is_applied_immediately(self):
+        self.run_scenario(request_scan=True)
+
+    def test_failed_discovery_retries_without_starting_idle_polling(self):
+        app.SCAN_REQUESTED.clear()
+        with (
+            patch.object(app, "start_ingress_server"),
+            patch.object(app, "dismiss_legacy_restart_notification"),
+            patch.object(app, "get_ha_config", return_value={"state": "RUNNING"}),
+            patch.object(app, "ensure_supervisor_discovery", return_value=False),
+            patch.object(app.CoreStateStream, "start"),
+            patch.object(app, "refresh_companion_diagnostics") as diagnostics,
+            patch.object(app.STATES_CHANGED, "wait", side_effect=KeyboardInterrupt) as wait,
+        ):
+            with self.assertRaises(KeyboardInterrupt):
+                app.main()
+        wait.assert_called_once_with(app.CORE_RETRY_INTERVAL_SECONDS)
+        self.assertTrue(app.SCAN_REQUESTED.is_set())
+        diagnostics.assert_not_called()
 
 
 class IngressStreamTests(unittest.TestCase):

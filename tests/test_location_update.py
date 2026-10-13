@@ -14,6 +14,10 @@ app = support.app
 
 class LocationUpdateTests(unittest.TestCase):
     def setUp(self):
+        app.SCAN_REQUESTED.clear()
+        app.STATES_CHANGED.clear()
+        self.addCleanup(app.SCAN_REQUESTED.clear)
+        self.addCleanup(app.STATES_CHANGED.clear)
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), app.IngressHandler)
         thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         thread.start()
@@ -35,6 +39,7 @@ class LocationUpdateTests(unittest.TestCase):
                 patch.object(app, "save_app_options") as save,
             ):
                 self.assertEqual(self.post(path), (200, {"ok": True}))
+                self.assertTrue(app.SCAN_REQUESTED.is_set(), "Manual iCloud update must request a one-off overview scan")
                 request.assert_called_once_with(
                     "http://supervisor/core/api/services/icloud/update",
                     method="POST",
@@ -53,6 +58,7 @@ class LocationUpdateTests(unittest.TestCase):
                 status, body = self.post("/api/location-update")
                 self.assertEqual(status, 502)
                 self.assertFalse(body["ok"])
+                self.assertFalse(app.SCAN_REQUESTED.is_set())
                 self.assertNotIn(message, json.dumps(body))
 
     def test_missing_token_is_sanitized(self):
@@ -67,3 +73,4 @@ class LocationUpdateTests(unittest.TestCase):
         with patch.object(app, "request_json") as request:
             self.assertEqual(self.post("/api/unknown")[0], 404)
             request.assert_not_called()
+
