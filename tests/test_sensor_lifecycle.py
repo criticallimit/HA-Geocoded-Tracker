@@ -34,7 +34,7 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
         while self.tasks:
             await self.tasks.pop(0)
 
-    async def test_failed_request_retries_without_a_new_tracker_event(self):
+    async def test_failed_request_waits_for_a_new_tracker_event(self):
         reverse = AsyncMock(
             side_effect=[
                 self.sensor.GeocoderError("offline"),
@@ -46,15 +46,13 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
         await self.drain()
         self.assertFalse(entity.available)
         self.assertEqual(entity.extra_state_attributes["geocoding_error"], "offline")
-        self.assertIsNotNone(entity._retry_handle)
-        # Deliver the scheduled timer callback without a one-minute test sleep.
-        entity._retry_handle.cancel()
-        entity._retry_after = 0
-        entity._retry_geocoding()
+        self.assertEqual(reverse.await_count, 1)
+        # No timer is armed; only a new source event may retry geocoding.
+        self.assertFalse(hasattr(entity, "_retry_handle"))
+        entity._schedule_update(self.hass.states.get(self.source_id))
         await self.drain()
         self.assertEqual(reverse.await_count, 2)
         self.assertEqual(entity.native_value, "B")
-        self.assertIsNone(entity._retry_handle)
         self.assertIsNone(entity.extra_state_attributes["geocoding_error"])
 
     async def test_failed_move_preserves_successful_coordinates_and_timestamp(self):
