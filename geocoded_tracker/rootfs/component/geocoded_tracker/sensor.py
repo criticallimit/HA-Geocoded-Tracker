@@ -319,7 +319,6 @@ class TrackerEntityManager:
             if url and self._geocoder.configure(str(url)):
                 for entity in self._entities.values():
                     entity._last_geocoded_coordinates = None
-                    entity._retry_after = 0.0
                     current = self.hass.states.get(entity._source_entity_id)
                     if current:
                         entity._schedule_update(current)
@@ -509,8 +508,6 @@ class GeocodedTrackerSensor(RestoreSensor):
         self._update_lock = asyncio.Lock()
         self._update_task: asyncio.Task | None = None
         self._pending_state: State | None = None
-        self._retry_handle: asyncio.TimerHandle | None = None
-        self._retry_after = 0.0
         self._removed = False
         self._geocoding_error: str | None = None
         source = hass.states.get(source_entity_id)
@@ -727,9 +724,6 @@ class GeocodedTrackerSensor(RestoreSensor):
             if self._update_task:
                 self._update_task.cancel()
                 self._update_task = None
-            if self._retry_handle:
-                self._retry_handle.cancel()
-                self._retry_handle = None
             expires = self._offline_since + RETENTION
             if expires > now:
                 self._expiry_unsub = async_track_point_in_utc_time(
@@ -766,9 +760,6 @@ class GeocodedTrackerSensor(RestoreSensor):
         if self._source_unsub:
             self._source_unsub()
             self._source_unsub = None
-        if self._retry_handle:
-            self._retry_handle.cancel()
-            self._retry_handle = None
         if self._update_task:
             self._update_task.cancel()
 
@@ -799,13 +790,6 @@ class GeocodedTrackerSensor(RestoreSensor):
             self._pending_state = None
             await self._async_process_state(state)
 
-    @callback
-    def _retry_geocoding(self) -> None:
-        self._retry_handle = None
-        current = self.hass.states.get(self._source_entity_id)
-        if current is not None:
-            self._schedule_update(current)
-
     async def _async_process_state(self, state: State) -> None:
         if self._removed or _source_status(state) != "available":
             return
@@ -834,18 +818,13 @@ class GeocodedTrackerSensor(RestoreSensor):
                     >= GPS_JITTER_THRESHOLD_METERS
                 )
 
-            if should_geocode and time.monotonic() >= self._retry_after:
+            if should_geocode:
                 try:
                     payload = await self._geocoder.async_reverse(lat, lon)
                 except GeocoderError as err:
                     if self._removed or generation != self._source_generation:
                         return
                     self._geocoding_error = str(err)
-                    self._retry_after = time.monotonic() + 60
-                    if self._retry_handle is None:
-                        self._retry_handle = asyncio.get_running_loop().call_later(
-                            60, self._retry_geocoding
-                        )
                     _LOGGER.warning(
                         "Reverse geocoding failed for %s at %.7f, %.7f: %s",
                         self._source_entity_id,
@@ -861,10 +840,6 @@ class GeocodedTrackerSensor(RestoreSensor):
                     ):
                         return
                     self._geocoding_error = None
-                    self._retry_after = 0.0
-                    if self._retry_handle:
-                        self._retry_handle.cancel()
-                        self._retry_handle = None
                     self._apply_result(state, lat, lon, payload)
                     self._last_geocoded_coordinates = (lat, lon)
                     if self._pending_state and _tracker_has_position(
