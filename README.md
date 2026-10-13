@@ -10,6 +10,7 @@ HA Geocoded Tracker adds location sensors with street, house number, postal code
 - Real companion sensor entities for dashboards and automations.
 - Retains the last known location and zone for up to twelve hours when a device is offline.
 - Manual location refresh through Home Assistant’s `icloud.update` action.
+- Live overview updates from filtered Home Assistant events, with a full reconciliation scan every five minutes. Visible pages receive status changes over a stream; hidden pages disconnect. If streaming fails, visible pages fall back to 30-second status polling.
 - English, German, French, Spanish, Italian, Dutch, Polish, Danish, Norwegian (Bokmål) and Swedish across the interface, app options, companion setup and restart notices.
 - Automatic language and light/dark appearance from the signed-in Home Assistant profile. Browser language and system appearance serve as fallback; unsupported languages use English.
 - Localized **Info and help** inside the app UI. Home Assistant’s native README/documentation tabs serve fixed Markdown files, so those contain multilingual information rather than automatic language switching.
@@ -32,3 +33,4 @@ Only device coordinates are sent to the configured reverse-geocoding service (Op
 See **Info and help** in the app UI or the [documentation](geocoded_tracker/DOCS.md). [Report an issue](https://github.com/criticallimit/HA-Geocoded-Tracker/issues).
 
 [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright) · [Nominatim usage policy](https://operations.osmfoundation.org/policies/nominatim/) · [MIT license](LICENSE)
+

@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import http.client
 import json
 import logging
@@ -19,12 +20,21 @@ from math import isfinite
 from pathlib import Path
 from typing import Any
 
+from aiohttp import ClientSession, ClientTimeout, WSMsgType
+
 OPTIONS_FILE = Path("/data/options.json")
 COMPANION_RESTART_FILE = Path("/data/companion_restart_required")
 RUNTIME_ENTITY_ID = "geocoded_tracker.companion"
+CONTROL_ENTITY_ID = "sensor.ha_geocoded_tracker_control"
 CORE_API = "http://supervisor/core/api"
 SUPERVISOR_API = "http://supervisor"
-TRACKER_SCAN_INTERVAL_SECONDS = 30
+TRACKER_SCAN_INTERVAL_SECONDS = 300
+CORE_RETRY_INTERVAL_SECONDS = 30
+STATUS_HEARTBEAT_SECONDS = 30
+STATUS_CHANGED = threading.Condition()
+STATUS_REVISION = 0
+SCAN_REQUESTED = threading.Event()
+STATES_CHANGED = threading.Event()
 
 LOG = logging.getLogger("geocoded_tracker")
 
@@ -171,6 +181,145 @@ def get_ha_config() -> dict[str, Any]:
     """Read Home Assistant configuration."""
     data = request_json(f"{CORE_API}/config", headers=core_headers())
     return data if isinstance(data, dict) else {}
+
+
+class CoreStateStream:
+    """Mirror relevant states using a filtered Core WebSocket subscription."""
+
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+        self.states: dict[str, dict[str, Any]] = {}
+        self.entity_ids: set[str] = {RUNTIME_ENTITY_ID}
+
+    def refresh(self) -> list[dict[str, Any]]:
+        # Keep incoming events queued while taking a full snapshot. Their
+        # timestamps prevent an older queued event overwriting that snapshot.
+        with self.lock:
+            states = get_states()
+            _, sensors = companion_sources(states)
+            self.entity_ids = {
+                str(state["entity_id"])
+                for state in states
+                if str(state.get("entity_id", "")).startswith("device_tracker.")
+            } | set(sensors) | set(sensors.values()) | {RUNTIME_ENTITY_ID, CONTROL_ENTITY_ID}
+            self.states = {
+                str(state["entity_id"]): state
+                for state in states
+                if state.get("entity_id") in self.entity_ids
+            }
+            return list(self.states.values())
+
+    def snapshot(self) -> list[dict[str, Any]]:
+        with self.lock:
+            return list(self.states.values())
+
+    def apply_event(self, event: dict[str, Any]) -> None:
+        trigger = event.get("variables", {}).get("trigger", {})
+        entity_id = trigger.get("entity_id")
+        state = trigger.get("to_state")
+        with self.lock:
+            if entity_id not in self.entity_ids:
+                return
+            previous = self.states.get(entity_id)
+            timestamp = (state or {}).get("last_updated")
+            if (
+                previous and timestamp and previous.get("last_updated")
+                and timestamp < previous["last_updated"]
+            ):
+                return
+            if state is None:
+                self.states.pop(entity_id, None)
+            elif isinstance(state, dict):
+                self.states[entity_id] = state
+                if entity_id == RUNTIME_ENTITY_ID:
+                    _, sensors = companion_sources([state])
+                    self.entity_ids.update(set(sensors) | set(sensors.values()))
+            else:
+                return
+        STATES_CHANGED.set()
+
+    async def listen(self, ws: Any) -> None:
+        if (await ws.receive_json(timeout=20)).get("type") != "auth_required":
+            raise AppError("Core WebSocket authentication unavailable")
+        token = core_headers()["Authorization"].removeprefix("Bearer ")
+        await ws.send_json({"type": "auth", "access_token": token})
+        if (await ws.receive_json(timeout=20)).get("type") != "auth_ok":
+            raise AppError("Core WebSocket authentication failed")
+
+        subscribed: set[str] = set()
+        subscription_id = None
+        pending_id = None
+        pending_since = 0.0
+        command_id = 0
+        while not ws.closed:
+            with self.lock:
+                wanted = set(self.entity_ids)
+            if pending_id is not None and time.monotonic() - pending_since >= 20:
+                raise AppError("Core WebSocket subscription timed out")
+            if wanted != subscribed and pending_id is None:
+                command_id += 1
+                pending_id = command_id
+                pending_since = time.monotonic()
+                await ws.send_json({
+                    "id": command_id,
+                    "type": "subscribe_trigger",
+                    "trigger": {"platform": "state", "entity_id": sorted(wanted)},
+                })
+                subscribed = wanted
+            try:
+                message = await ws.receive(timeout=1)
+            except TimeoutError:
+                continue
+            if message.type != WSMsgType.TEXT:
+                if message.type in (WSMsgType.CLOSED, WSMsgType.CLOSE, WSMsgType.ERROR):
+                    raise AppError("Core WebSocket disconnected")
+                continue
+            data = json.loads(message.data)
+            if data.get("type") == "result":
+                if not data.get("success"):
+                    raise AppError("Core WebSocket subscription rejected")
+                if data.get("id") == pending_id:
+                    if subscription_id is not None:
+                        command_id += 1
+                        await ws.send_json({
+                            "id": command_id, "type": "unsubscribe_events",
+                            "subscription": subscription_id,
+                        })
+                    subscription_id = pending_id
+                    pending_id = None
+                    # Repair changes missed before subscribing or reconnecting.
+                    SCAN_REQUESTED.set()
+                    STATES_CHANGED.set()
+            elif data.get("type") == "event":
+                self.apply_event(data.get("event", {}))
+        raise AppError("Core WebSocket disconnected")
+
+    async def run(self) -> None:
+        async with ClientSession(timeout=ClientTimeout(total=None, sock_connect=20)) as session:
+            while True:
+                try:
+                    async with session.ws_connect(
+                        "http://supervisor/core/websocket", heartbeat=30,
+                        headers=core_headers(),
+                    ) as ws:
+                        await self.listen(ws)
+                except Exception:
+                    # Upstream errors may contain credentials; log no bodies.
+                    LOG.warning("Core event connection unavailable; retrying in 30 s")
+                await asyncio.sleep(CORE_RETRY_INTERVAL_SECONDS)
+
+    def start(self) -> None:
+        threading.Thread(
+            target=lambda: asyncio.run(self.run()), name="core-events", daemon=True,
+        ).start()
+
+
+def notify_status_changed() -> None:
+    """Wake Ingress streams after a complete status update."""
+    global STATUS_REVISION
+    with STATUS_CHANGED:
+        STATUS_REVISION += 1
+        STATUS_CHANGED.notify_all()
 
 
 def get_app_info() -> dict[str, Any]:
@@ -942,22 +1091,84 @@ document.getElementById("locationUpdate").addEventListener("click", async () => 
 });
 
 async function refresh() {
-  if (refreshing) return;
+  if (refreshing || document.hidden) return;
   refreshing = true;
+  const controller = new AbortController();
+  statusController = controller;
   try {
-    const r = await fetch("api/status", {cache:"no-store"});
+    const r = await fetch("api/status", {cache:"no-store", signal:controller.signal});
     if (!r.ok) throw new Error("HTTP " + r.status);
-    render(await r.json());
+    const data = await r.json();
+    if (!controller.signal.aborted && !document.hidden) render(data);
   } catch (e) {
-    document.getElementById("error").innerHTML = '<div class="error">'+esc(tr("Status konnte nicht geladen werden:"))+'</div>';
+    if (!controller.signal.aborted) {
+      document.getElementById("error").innerHTML = '<div class="error">'+esc(tr("Status konnte nicht geladen werden:"))+'</div>';
+    }
   } finally {
-    refreshing = false;
+    if (statusController === controller) {
+      statusController = null;
+      refreshing = false;
+    }
   }
 }
+let statusController = null;
+let statusStream = null;
+let statusPoll = null;
+function stopStatusPoll() {
+  if (statusPoll !== null) clearInterval(statusPoll);
+  statusPoll = null;
+}
+function startStatusPoll() {
+  if (document.hidden || statusPoll !== null) return;
+  refresh();
+  statusPoll = setInterval(refresh, 30000);
+}
+function syncStatusConnection() {
+  if (document.hidden) {
+    if (statusStream) statusStream.close();
+    statusStream = null;
+    stopStatusPoll();
+    if (statusController) statusController.abort();
+    statusController = null;
+    refreshing = false;
+    return;
+  }
+  if (statusStream) return;
+  if (typeof EventSource === "undefined") {
+    startStatusPoll();
+    return;
+  }
+  const stream = new EventSource("api/events");
+  statusStream = stream;
+  stream.onopen = () => {
+    if (statusStream === stream) stopStatusPoll();
+  };
+  stream.onmessage = event => {
+    if (statusStream !== stream || document.hidden) return;
+    try {
+      const data = JSON.parse(event.data);
+      stopStatusPoll();
+      if (statusController) statusController.abort();
+      statusController = null;
+      refreshing = false;
+      render(data);
+    } catch { startStatusPoll(); }
+  };
+  stream.onerror = () => {
+    if (statusStream === stream) startStatusPoll();
+  };
+}
+document.addEventListener("visibilitychange", syncStatusConnection);
+window.addEventListener("pagehide", () => {
+  if (statusStream) statusStream.close();
+  statusStream = null;
+  stopStatusPoll();
+  if (statusController) statusController.abort();
+});
+window.addEventListener("pageshow", syncStatusConnection);
 syncPreferences();
-setInterval(syncPreferences, 1000);
-refresh();
-setInterval(refresh, 5000);
+setInterval(() => { if (!document.hidden) syncPreferences(); }, 1000);
+syncStatusConnection();
 </script>
 </body>
 </html>
@@ -986,6 +1197,9 @@ class IngressHandler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         """Serve UI or status JSON."""
         path = urllib.parse.urlparse(self.path).path.rstrip("/")
+        if path.endswith("/api/events"):
+            self._stream_status()
+            return
         if path.endswith("/api/status") or path == "/api/status":
             self._send_json(200, status_snapshot())
             return
@@ -1010,6 +1224,35 @@ class IngressHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+    def _stream_status(self) -> None:
+        """Send snapshots only when changed, with small proxy keepalives."""
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("X-Accel-Buffering", "no")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.close_connection = True
+        revision = -1
+        last_payload = None
+        try:
+            while True:
+                with STATUS_CHANGED:
+                    STATUS_CHANGED.wait_for(
+                        lambda: STATUS_REVISION != revision,
+                        timeout=STATUS_HEARTBEAT_SECONDS,
+                    )
+                    revision = STATUS_REVISION
+                payload = json.dumps(status_snapshot(), ensure_ascii=False)
+                if payload != last_payload:
+                    self.wfile.write(("data: " + payload + "\n\n").encode("utf-8"))
+                    last_payload = payload
+                else:
+                    self.wfile.write(b": keepalive\n\n")
+                self.wfile.flush()
+        except OSError:
+            pass  # Tab hidden, closed, or proxy disconnected.
 
     def do_POST(self) -> None:
         """Handle settings updates from the Ingress UI."""
@@ -1051,6 +1294,9 @@ class IngressHandler(BaseHTTPRequestHandler):
             self._send_json(400, {"ok": False, "error": str(err)})
             return
 
+        SCAN_REQUESTED.set()
+        STATES_CHANGED.set()
+        notify_status_changed()
         self._send_json(200, {"ok": True, "options": options})
 
     def log_message(self, format: str, *args: Any) -> None:
@@ -1071,6 +1317,64 @@ def start_ingress_server() -> ThreadingHTTPServer:
     return server
 
 
+def refresh_overview(states: list[dict[str, Any]], extra_trackers: set[str]) -> None:
+    """Render cached tracker and sensor states without querying Core."""
+    state_by_id = {
+        str(state.get("entity_id")): state
+        for state in states
+        if state.get("entity_id")
+    }
+    icloud_trackers, sensors = companion_sources(states)
+    sources = find_trackers(states, extra_trackers, icloud_trackers, sensors)
+    candidates = extra_tracker_candidates(
+        states, extra_trackers, icloud_trackers
+    )
+    active_source_ids = {
+        str(source.get("entity_id"))
+        for source in sources
+        if source.get("entity_id")
+    }
+
+    with STATUS_LOCK:
+        STATUS["available_extra_trackers"] = candidates
+        for stale_id in list(STATUS["trackers"]):
+            if stale_id not in active_source_ids:
+                STATUS["trackers"].pop(stale_id, None)
+
+    if not sources:
+        LOG.warning(
+            "No matching iCloud GPS device trackers or selected extra trackers found."
+        )
+
+    for source in sources:
+        source_id = str(source.get("entity_id") or "")
+        target_id = sensors.get(source_id)
+        update_ingress_status(
+            source,
+            state_by_id.get(target_id),
+            target_id,
+        )
+
+    with STATUS_LOCK:
+        STATUS["last_scan"] = datetime.now(UTC).isoformat()
+        STATUS["error"] = None
+
+
+def sync_control_state(states: list[dict[str, Any]], options: dict[str, Any], required_version: str) -> None:
+    """Publish selection/configuration only when the control entity changed."""
+    attributes = {
+        "friendly_name": "HA Geocoded Tracker Control",
+        "icon": "mdi:map-marker-radius",
+        "extra_trackers": sorted(options.get("extra_trackers", [])),
+        "geocoding_url": options["geocoding_url"],
+        "companion_status": STATUS.get("companion_status", "unknown"),
+        "required_companion_version": required_version,
+    }
+    current = next((state for state in states if state.get("entity_id") == CONTROL_ENTITY_ID), {})
+    if current.get("state") != "ready" or current.get("attributes") != attributes:
+        set_state(CONTROL_ENTITY_ID, "ready", attributes)
+
+
 def main() -> None:
     """Run the app."""
     options = load_options()
@@ -1083,9 +1387,16 @@ def main() -> None:
         TRACKER_SCAN_INTERVAL_SECONDS,
     )
 
+    stream = CoreStateStream()
+    stream.start()
     discovery_published = False
+    next_scan = 0.0
     while True:
         try:
+            STATES_CHANGED.clear()
+            full_scan = time.monotonic() >= next_scan or SCAN_REQUESTED.is_set()
+            if full_scan:
+                SCAN_REQUESTED.clear()
             options = load_options()
             extra_trackers = {
                 str(entity_id)
@@ -1100,77 +1411,33 @@ def main() -> None:
                 )
             )
 
-            # Application startup does not imply Core has finished starting.
-            # A stored discovery message is replayed by Core on its next start.
-            ha_config = get_ha_config()
-            with STATUS_LOCK:
-                STATUS["time_zone"] = ha_config.get("time_zone")
-            if ha_config.get("state") != "RUNNING":
-                LOG.info("Waiting for Home Assistant Core to finish starting")
-                time.sleep(TRACKER_SCAN_INTERVAL_SECONDS)
-                continue
-            if not discovery_published:
-                discovery_published = ensure_supervisor_discovery()
+            if full_scan:
+                # Application startup does not imply Core has finished starting.
+                # A stored discovery message is replayed by Core on its next start.
+                ha_config = get_ha_config()
+                with STATUS_LOCK:
+                    STATUS["time_zone"] = ha_config.get("time_zone")
+                if ha_config.get("state") != "RUNNING":
+                    LOG.info("Waiting for Home Assistant Core to finish starting")
+                    STATES_CHANGED.wait(CORE_RETRY_INTERVAL_SECONDS)
+                    continue
+                if not discovery_published:
+                    discovery_published = ensure_supervisor_discovery()
 
-            refresh_companion_diagnostics()
-            states = get_states()
-            required_companion_version = pending_companion_version(states)
-            with STATUS_LOCK:
-                STATUS["restart_required"] = bool(required_companion_version)
-            set_state(
-                "sensor.ha_geocoded_tracker_control",
-                "ready",
-                {
-                    "friendly_name": "HA Geocoded Tracker Control",
-                    "icon": "mdi:map-marker-radius",
-                    "extra_trackers": sorted(extra_trackers),
-                    "geocoding_url": options["geocoding_url"],
-                    "companion_status": STATUS.get("companion_status", "unknown"),
-                    "required_companion_version": required_companion_version,
-                },
-            )
+                refresh_companion_diagnostics()
+                states = stream.refresh()
+                required_companion_version = pending_companion_version(states)
+                with STATUS_LOCK:
+                    STATUS["restart_required"] = bool(required_companion_version)
+                sync_control_state(states, options, required_companion_version)
+                next_scan = time.monotonic() + TRACKER_SCAN_INTERVAL_SECONDS
+            else:
+                states = stream.snapshot()
 
-            state_by_id = {
-                str(state.get("entity_id")): state
-                for state in states
-                if state.get("entity_id")
-            }
-            icloud_trackers, sensors = companion_sources(states)
-            sources = find_trackers(states, extra_trackers, icloud_trackers, sensors)
-            candidates = extra_tracker_candidates(
-                states, extra_trackers, icloud_trackers
-            )
-            active_source_ids = {
-                str(source.get("entity_id"))
-                for source in sources
-                if source.get("entity_id")
-            }
-
-            with STATUS_LOCK:
-                STATUS["available_extra_trackers"] = candidates
-                for stale_id in list(STATUS["trackers"]):
-                    if stale_id not in active_source_ids:
-                        STATUS["trackers"].pop(stale_id, None)
-
-            if not sources:
-                LOG.warning(
-                    "No matching iCloud GPS device trackers or selected extra trackers found."
-                )
-
-            for source in sources:
-                source_id = str(source.get("entity_id") or "")
-                target_id = sensors.get(source_id)
-                update_ingress_status(
-                    source,
-                    state_by_id.get(target_id),
-                    target_id,
-                )
-
-            with STATUS_LOCK:
-                STATUS["last_scan"] = datetime.now(UTC).isoformat()
-                STATUS["error"] = None
+            refresh_overview(states, extra_trackers)
 
         except AppError as err:
+            next_scan = time.monotonic() + CORE_RETRY_INTERVAL_SECONDS
             if is_transient_core_error(err):
                 LOG.info("Home Assistant Core is temporarily unavailable: %s", err)
                 with STATUS_LOCK:
@@ -1180,11 +1447,14 @@ def main() -> None:
                 LOG.error("%s", err)
                 set_ingress_error(str(err))
         except Exception as err:
+            next_scan = time.monotonic() + CORE_RETRY_INTERVAL_SECONDS
             LOG.exception("Unexpected error")
             set_ingress_error(f"Unexpected error: {err}")
 
-        time.sleep(TRACKER_SCAN_INTERVAL_SECONDS)
+        notify_status_changed()
+        STATES_CHANGED.wait(max(0, next_scan - time.monotonic()))
 
 
 if __name__ == "__main__":
     main()
+

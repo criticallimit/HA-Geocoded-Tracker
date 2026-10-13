@@ -13,6 +13,8 @@ let timerId = 0;
 const context = vm.createContext({
   navigator: {language: "de-DE"},
   document: {
+    hidden: false,
+    addEventListener() {},
     documentElement: {lang: "", dataset: {}},
     getElementById(id) {
       if (!elements.has(id)) elements.set(id, {
@@ -25,10 +27,11 @@ const context = vm.createContext({
   },
   fetch() { requests++; return new Promise(() => {}); },
   setInterval() {},
+  clearInterval() {},
   AbortController,
   setTimeout(callback, delay) { const id = ++timerId; timers.set(id, {callback, delay}); return id; },
   clearTimeout(id) { timers.delete(id); },
-  window: { history: {}, top: {}, parent: {document: {querySelector() { return null; }}}, matchMedia() { return {matches: true}; } },
+  window: { addEventListener() {}, history: {}, top: {}, parent: {document: {querySelector() { return null; }}}, matchMedia() { return {matches: true}; } },
 });
 vm.runInContext(script, context);
 assert.equal(context.localTime("2026-10-07T11:10:24.118634+00:00", "Europe/Berlin"), "07.10.2026, 13:10:24");
@@ -202,3 +205,4 @@ function checkPreferences() {
   console.log("Ten-language completeness, HA preferences, live switching, dirty settings and browser fallback checks passed");
 }
 checkLocationUpdate().then(checkPreferences).catch(error => { console.error(error); process.exitCode = 1; });
+
