@@ -95,23 +95,41 @@ def _tracker_has_position(state: State) -> bool:
     )
 
 
-def _icloud_trackers(hass: HomeAssistant) -> set[str]:
+def _is_icloud_tracker(hass: HomeAssistant, entry: Any) -> bool:
     """Identify iCloud trackers by their owning integration, not attributes."""
-    registry = er.async_get(hass)
-    result: set[str] = set()
-    for entry in registry.entities.values():
-        if not entry.entity_id.startswith("device_tracker.") or entry.disabled_by:
-            continue
-        config_entry = (
-            hass.config_entries.async_get_entry(entry.config_entry_id)
-            if entry.config_entry_id
-            else None
+    if not entry.entity_id.startswith("device_tracker."):
+        return False
+    config_entry = (
+        hass.config_entries.async_get_entry(entry.config_entry_id)
+        if entry.config_entry_id
+        else None
+    )
+    return entry.platform == "icloud" or (
+        config_entry is not None and config_entry.domain == "icloud"
+    )
+
+
+def _icloud_trackers(
+    hass: HomeAssistant, *, excluded: bool = False
+) -> set[str]:
+    """Separate visible iCloud sources from hidden or disabled sources."""
+    return {
+        entry.entity_id
+        for entry in er.async_get(hass).entities.values()
+        if _is_icloud_tracker(hass, entry)
+        and bool(entry.disabled_by or getattr(entry, "hidden_by", None)) == excluded
+    }
+
+
+def source_is_visible(hass: HomeAssistant, source_id: str) -> bool:
+    """Do not schedule geocoding for a disabled or hidden iCloud source."""
+    entry = er.async_get(hass).async_get(source_id)
+    return entry is None or (
+        not entry.disabled_by
+        and not (
+            getattr(entry, "hidden_by", None) and _is_icloud_tracker(hass, entry)
         )
-        if entry.platform == "icloud" or (
-            config_entry is not None and config_entry.domain == "icloud"
-        ):
-            result.add(entry.entity_id)
-    return result
+    )
 
 
 def _selected_trackers(hass: HomeAssistant) -> set[str]:
@@ -122,7 +140,7 @@ def _selected_trackers(hass: HomeAssistant) -> set[str]:
         if isinstance(extras, (list, tuple)):
             selected.update(str(item) for item in extras)
 
-    return selected
+    return selected - _icloud_trackers(hass, excluded=True)
 
 
 async def async_setup_entry(
@@ -243,11 +261,14 @@ class TrackerEntityManager:
                     for item in extras
                     if isinstance(item, str) and item.startswith("device_tracker.")
                 }
-        selected = _icloud_trackers(self.hass) | self._extras
-        # Disabling an existing source is not deleting it.
+        excluded = _icloud_trackers(self.hass, excluded=True)
+        selected = (_icloud_trackers(self.hass) | self._extras) - excluded
+        # Preserve existing sensors and IDs, but suspend excluded iCloud sources.
         registry = er.async_get(self.hass)
         for source_id in self._records:
-            if (source := registry.async_get(source_id)) and source.disabled_by:
+            if source_id in excluded or (
+                (source := registry.async_get(source_id)) and source.disabled_by
+            ):
                 selected.add(source_id)
         return selected - self._deleted_sources
 
@@ -319,7 +340,7 @@ class TrackerEntityManager:
                 for entity in self._entities.values():
                     entity._last_geocoded_coordinates = None
                     current = self.hass.states.get(entity._source_entity_id)
-                    if current:
+                    if current and source_is_visible(self.hass, entity._source_entity_id):
                         entity._schedule_update(current)
             registry = er.async_get(self.hass)
             by_id = {item.id: item for item in registry.entities.values()}
@@ -381,7 +402,8 @@ class TrackerEntityManager:
             return
         registry = er.async_get(self.hass)
         sensors = {}
-        for source_id in self._selected_sources():
+        excluded = _icloud_trackers(self.hass, excluded=True)
+        for source_id in self._selected_sources() - excluded:
             entity_id = registry.async_get_entity_id(
                 "sensor",
                 DOMAIN,
@@ -398,6 +420,7 @@ class TrackerEntityManager:
             {
                 "version": VERSION,
                 "icloud_trackers": sorted(_icloud_trackers(self.hass)),
+                "excluded_trackers": sorted(excluded),
                 "sensors": sensors,
             },
         )
@@ -531,7 +554,7 @@ class GeocodedTrackerSensor(RestoreSensor):
 
     @property
     def available(self) -> bool:
-        if self._source_status == "disabled":
+        if self._source_status in ("disabled", "hidden"):
             return False
         if self._offline_since and datetime.now(UTC) >= self._offline_since + RETENTION:
             return False
@@ -702,6 +725,12 @@ class GeocodedTrackerSensor(RestoreSensor):
         source_entry = er.async_get(self.hass).async_get(self._source_entity_id)
         if source_entry and source_entry.disabled_by:
             status = "disabled"
+        elif (
+            source_entry
+            and getattr(source_entry, "hidden_by", None)
+            and _is_icloud_tracker(self.hass, source_entry)
+        ):
+            status = "hidden"
         now = datetime.now(UTC)
         previous = self._source_status
         self._source_status = status
@@ -717,7 +746,7 @@ class GeocodedTrackerSensor(RestoreSensor):
         else:
             if self._offline_since is None:
                 self._offline_since = now
-            if startup and not self.hass.is_running and status != "disabled":
+            if startup and not self.hass.is_running and status not in ("disabled", "hidden"):
                 self._source_status = "restoring"
             self._pending_state = None
             if self._update_task:
@@ -765,7 +794,11 @@ class GeocodedTrackerSensor(RestoreSensor):
     @callback
     def _schedule_update(self, state: State) -> None:
         """Keep at most one request and the latest pending source state."""
-        if self._removed or _source_status(state) != "available":
+        if (
+            self._removed
+            or _source_status(state) != "available"
+            or not source_is_visible(self.hass, self._source_entity_id)
+        ):
             return
         self._pending_state = state
         if self._update_task is None or self._update_task.done():

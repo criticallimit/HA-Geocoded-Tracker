@@ -310,6 +310,34 @@ class RetentionTests(unittest.IsolatedAsyncioTestCase):
         await self.drain()
         self.assertTrue(entity.available)
 
+    async def test_hidden_source_is_suspended_and_returns_on_registry_event(self):
+        manager = self.manager()
+        await manager.async_reconcile()
+        await self.drain()
+        entity = manager._entities[self.source_id]
+        source = self.hass.registry.entities[self.source_id]
+        source.hidden_by = "user"
+        manager.async_registry_changed(
+            types.SimpleNamespace(data={"action": "update", "entity_id": self.source_id})
+        )
+        await self.drain()
+        self.assertFalse(entity.available)
+        self.assertEqual(entity.extra_state_attributes["source_status"], "hidden")
+        runtime = self.hass.states.get("geocoded_tracker.companion")
+        self.assertIn(self.source_id, runtime.attributes["excluded_trackers"])
+        self.assertNotIn(self.source_id, runtime.attributes["sensors"])
+        self.assertIsNotNone(self.hass.registry.async_get(entity.entity_id))
+        source.hidden_by = None
+        manager.async_registry_changed(
+            types.SimpleNamespace(data={"action": "update", "entity_id": self.source_id})
+        )
+        await self.drain()
+        self.assertIs(manager._entities[self.source_id], entity)
+        self.assertTrue(entity.available)
+        runtime = self.hass.states.get("geocoded_tracker.companion")
+        self.assertNotIn(self.source_id, runtime.attributes["excluded_trackers"])
+        self.assertEqual(runtime.attributes["sensors"][self.source_id], entity.entity_id)
+
     async def test_missing_control_preserves_extra_but_explicit_deselection_removes_it(
         self,
     ):

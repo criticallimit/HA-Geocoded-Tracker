@@ -592,6 +592,18 @@ def companion_sources(
     )
 
 
+def companion_excluded_sources(states: list[dict[str, Any]]) -> set[str]:
+    """Read hidden/disabled iCloud membership from the running companion."""
+    runtime = next(
+        (state for state in states if state.get("entity_id") == RUNTIME_ENTITY_ID),
+        {},
+    )
+    if runtime.get("state") != "loaded":
+        return set()
+    excluded = (runtime.get("attributes") or {}).get("excluded_trackers", [])
+    return {item for item in excluded if isinstance(item, str)} if isinstance(excluded, list) else set()
+
+
 def find_trackers(
     states: list[dict[str, Any]],
     extra_trackers: set[str],
@@ -1360,9 +1372,13 @@ def refresh_overview(states: list[dict[str, Any]], extra_trackers: set[str]) -> 
         if state.get("entity_id")
     }
     icloud_trackers, sensors = companion_sources(states)
-    sources = find_trackers(states, extra_trackers, icloud_trackers, sensors)
+    excluded = companion_excluded_sources(states)
+    visible_states = [state for state in states if state.get("entity_id") not in excluded]
+    visible_extras = extra_trackers - excluded
+    sensors = {source: target for source, target in sensors.items() if source not in excluded}
+    sources = find_trackers(visible_states, visible_extras, icloud_trackers - excluded, sensors)
     candidates = extra_tracker_candidates(
-        states, extra_trackers, icloud_trackers
+        visible_states, visible_extras, icloud_trackers | excluded
     )
     active_source_ids = {
         str(source.get("entity_id"))

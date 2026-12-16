@@ -1,3 +1,9 @@
+# 1.0.2
+
+- Respect hidden and disabled iCloud tracker entities in the overview and extra tracker selection.
+- Suspend geocoding for hidden iCloud sources while preserving existing sensor IDs and offline retention.
+- Restore visible sources automatically on registry events.
+
 # 1.0.1
 
 - Update the overview from filtered Home Assistant events without periodic state scans.

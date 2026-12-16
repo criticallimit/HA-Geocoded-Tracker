@@ -35,12 +35,14 @@ def entry(
     disabled_by=None,
     config_entry_id=None,
     unique_id="source",
+    hidden_by=None,
 ):
     return types.SimpleNamespace(
         id="registry_" + entity_id,
         entity_id=entity_id,
         platform=platform,
         disabled_by=disabled_by,
+        hidden_by=hidden_by,
         config_entry_id=config_entry_id,
         unique_id=unique_id,
         device_id=None,
@@ -229,6 +231,28 @@ class SensorTests(unittest.IsolatedAsyncioTestCase):
             self.hass.registry.entities[item.entity_id] = item
         self.assertEqual(self.sensor._selected_trackers(self.hass), set())
 
+    async def test_hidden_icloud_cannot_be_selected_as_extra(self):
+        hidden = "device_tracker.hidden"
+        disabled = "device_tracker.disabled"
+        visible = "device_tracker.visible"
+        for item in (
+            entry(hidden, hidden_by="user"),
+            entry(disabled, disabled_by="user"),
+            entry(visible),
+        ):
+            self.hass.registry.entities[item.entity_id] = item
+        self.hass.states.async_set(
+            "sensor.ha_geocoded_tracker_control",
+            "ready",
+            {"extra_trackers": [hidden, disabled]},
+        )
+        self.assertEqual(self.sensor._selected_trackers(self.hass), {visible})
+        manager = self.sensor.TrackerEntityManager(self.hass, lambda entities: None, None)
+        self.assertEqual(manager._selected_sources(), {visible})
+        manager.async_publish_sources()
+        runtime = self.hass.states.get("geocoded_tracker.companion")
+        self.assertEqual(set(runtime.attributes["excluded_trackers"]), {hidden, disabled})
+
     async def test_config_entry_ownership_and_explicit_extras(self):
         self.config_entries["cloud"] = types.SimpleNamespace(domain="icloud")
         self.hass.registry.entities["device_tracker.mo"] = entry(
@@ -333,6 +357,33 @@ class DisplayTests(unittest.TestCase):
         self.assertEqual(app.find_trackers([source, other], set(), cloud), [source])
         self.assertEqual(sensors[source["entity_id"]], "sensor.mos_adresse_2")
         self.assertEqual(app.companion_sources([source, other]), (set(), {}))
+
+    def test_excluded_icloud_is_removed_from_overview_and_extra_candidates(self):
+        hidden = "device_tracker.hidden"
+        disabled = "device_tracker.disabled"
+        visible = "device_tracker.visible"
+        other = "device_tracker.other"
+        states = [
+            {"entity_id": source, "state": "not_home",
+             "attributes": {"latitude": 51.4, "longitude": 6.6}}
+            for source in (hidden, disabled, visible, other)
+        ]
+        runtime = {
+            "entity_id": app.RUNTIME_ENTITY_ID,
+            "state": "loaded",
+            "attributes": {
+                "icloud_trackers": [visible],
+                "excluded_trackers": [hidden, disabled],
+                "sensors": {hidden: "sensor.hidden", disabled: "sensor.disabled"},
+            },
+        }
+        with patch.dict(app.STATUS, {"trackers": {hidden: {}, disabled: {}}}):
+            app.refresh_overview(states + [runtime], {hidden, disabled})
+            self.assertEqual(set(app.STATUS["trackers"]), {visible})
+            self.assertEqual(
+                {item["entity_id"] for item in app.STATUS["available_extra_trackers"]},
+                {other},
+            )
 
     def test_restored_placeholder_has_explicit_status(self):
         source = {"entity_id": "device_tracker.mo", "attributes": {}}
